@@ -38,6 +38,7 @@ namespace LibrarySearch {
   readonly TextBox input=new TextBox();
   readonly Panel sample=new Panel();
   public event Action Changed;
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public string Value {get{return input.Text.Trim().ToUpperInvariant();}set{input.Text=value;}}
   public ColorField(){
    Height=62;BackColor=PanelTheme.Surface;var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=Padding.Empty};layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,30));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,28));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,26));Controls.Add(layout);

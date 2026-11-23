@@ -49,6 +49,8 @@ python -m pip install --target .artifacts/metadata dnfile==0.18.0
 
 修改 AD 接口调用时，需要自己安装相应版本 AD 或合法取得开发接口。复制 `targets.example.json` 为 `targets.local.json`，填入实际 System 目录，运行 `tools/Build-Matrix.ps1 -Config targets.local.json`。SDK 不随仓库提供。
 
+构建 AD 26.12 的适配器需要 .NET 10 SDK 和 AD 26.12 的 `System` 目录。若同时构建早期 AD26，在 `Targets` 中分别填入两套 AD26 的 `System` 路径，两个条目的 `AdMajor` 都写 `26`。构建脚本会读取运行环境，分别生成 .NET 8 和 .NET 10 适配器。构建后分别在两个 AD26 环境安装、打开面板并测试放置。
+
 ## 验证边界
 
 NativeRefreshTests 会在独立测试输出目录编译一个 SDK 形状夹具，验证共享核心调用 AD 刷新 API 的顺序和线程。该夹具不是 Altium SDK，不随安装包分发；真实 AD 中的缓存刷新、连续放置和 ECO 仍需实机确认。

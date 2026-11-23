@@ -12,8 +12,9 @@ foreach($entry in $data.Targets){
  $system=[string]$entry.System;if(![IO.Path]::IsPathRooted($system)){$system=Join-Path $configRoot $system}
  $info=Get-LibrarySearchAdInfo $system -AllowSdkSnapshot
  if($info.AdMajor -ne [int]$entry.AdMajor){throw ('Configured AD'+$entry.AdMajor+' does not match actual X2.exe '+$info.AdVersion)}
- if($seen.ContainsKey($info.AdMajor)){throw ('More than one SDK configured for AD'+$info.AdMajor+'. Choose a deliberate baseline for that major.')}
- $seen[$info.AdMajor]=$true;$targets.Add($info)
+ $key=Get-LibrarySearchHostSuffix $info.AdMajor $info.ManagedRuntime
+ if($seen.ContainsKey($key)){throw ('More than one SDK configured for '+$key+'. Choose one baseline per adapter.')}
+ $seen[$key]=$true;$targets.Add($info)
 }
 # Build in a new isolated source snapshot. Failed targets never enter a distributable matrix.
 $run=Join-Path $root ('.artifacts/matrix-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,6))
@@ -28,6 +29,6 @@ if(@($manifest.Targets).Count -ne $targets.Count){throw 'Built host matrix is in
 $manifest|Add-Member -NotePropertyName MatrixCompleted -NotePropertyValue $true
 $manifest|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $run 'hosts/targets.json') -Encoding UTF8
 [ordered]@{SchemaVersion=1;PluginVersion=$manifest.PluginVersion;BuildDirectory=$run;AdMajors=@($targets|ForEach-Object {$_.AdMajor});Acceptance='compiled-only-not-AD-tested'}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $run 'matrix-result.json') -Encoding UTF8
-Write-Host ('Completed matrix: '+(@($targets|ForEach-Object {'AD'+$_.AdMajor}) -join ', '))
+Write-Host ('Completed matrix: '+(@($targets|ForEach-Object {'AD'+$_.AdMajor+' / '+$_.ManagedRuntime}) -join ', '))
 Write-Host ('Build directory: '+$run)
 Write-Host 'No AD installation was changed. Compilation is not runtime acceptance.'

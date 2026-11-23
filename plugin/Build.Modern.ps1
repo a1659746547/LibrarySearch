@@ -1,9 +1,10 @@
 ﻿function Build-LibrarySearchModern {
  param([string]$DotNet,[string]$ManagedRuntime,[string]$AssemblyName,[string[]]$Sources,[string[]]$References,[string]$Destination,[string]$OutputType='Library',[switch]$CopyReferences)
  if(!$DotNet){$DotNet='dotnet'}
- if(!(Get-Command $DotNet -ErrorAction SilentlyContinue)){throw '需要 .NET 8 SDK。可通过 LIBRARYSEARCH_DOTNET 指定便携 dotnet.exe；不会为客户安装 SDK。'}
- if($ManagedRuntime -notin @('net6windows','net8windows')){throw 'Unsupported build runtime'}
- $number=$ManagedRuntime.Substring(3,1);$framework='net'+$number+'.0-windows'
+ if($ManagedRuntime -notin @('net6windows','net8windows','net10windows')){throw 'Unsupported build runtime'}
+ $number=$ManagedRuntime -replace '^net|windows$',''
+ $framework='net'+$number+'.0-windows'
+ if(!(Get-Command $DotNet -ErrorAction SilentlyContinue)){throw ('需要目标框架 '+$framework+' 对应的 SDK。可通过 LIBRARYSEARCH_DOTNET 指定 dotnet.exe。')}
  $build=Join-Path $PSScriptRoot ('.modern-build/'+$AssemblyName)
  New-Item -ItemType Directory -Force -Path $build|Out-Null
  $escape={param($s)[Security.SecurityElement]::Escape($s)}

@@ -126,7 +126,9 @@ namespace LibrarySearch {
  internal sealed class PanelButton : Control {
   PanelButtonKind kind;
   bool active,hover,pressed;
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public PanelButtonKind Kind {get{return kind;}set{kind=value;Invalidate();}}
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public bool Active {get{return active;}set{active=value;Invalidate();}}
   public PanelButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable|ControlStyles.StandardClick,true);SetStyle(ControlStyles.StandardDoubleClick,false);TabStop=true;AccessibleRole=AccessibleRole.PushButton;Cursor=Cursors.Default;}
   protected override void OnPaint(PaintEventArgs e){
@@ -169,6 +171,7 @@ namespace LibrarySearch {
   bool arranging;
   int selected;
   public event EventHandler SelectedIndexChanged;
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public int SelectedIndex {get{return selected;}set{if(value<0||value>=tabs.Length)throw new ArgumentOutOfRangeException("value");if(selected==value)return;selected=value;UpdateSelection();if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}}
   public int PreferredTabWidth {get{int total=0;for(int i=0;i<tabs.Length;i++)if(tabs[i]!=null)total+=TextRenderer.MeasureText(titles[i],tabs[i].Font).Width+24;return total;}}
   public int PreferredTabHeight {get{return tabs.Where(tab=>tab!=null).Select(tab=>tab.Font.Height+16).DefaultIfEmpty(32).Max();}}
@@ -268,6 +271,7 @@ namespace LibrarySearch {
   readonly HostLibraryRefresh hostLibraryRefresh=new HostLibraryRefresh();
   internal Func<LibraryRecord,string,ProjectFiles> PreparePlacementOverride;
   internal Action RefreshLibrariesOverride;
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public Func<string,string> PlacementContext {get;set;}
   public event Action<LibraryRecord> OpenRequested;
   Font PanelFont(float size,FontStyle style){var value=new Font("Microsoft YaHei UI",size,style);ownedFonts.Add(value);return value;}

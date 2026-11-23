@@ -1,4 +1,4 @@
-﻿param([ValidateSet('netfx48','net6windows','net8windows')][string]$ManagedRuntime='netfx48',[string]$DotNet=$env:LIBRARYSEARCH_DOTNET,[string]$CoreBindingVersion)
+﻿param([ValidateSet('netfx48','net6windows','net8windows','net10windows')][string]$ManagedRuntime='netfx48',[string]$DotNet=$env:LIBRARYSEARCH_DOTNET,[string]$CoreBindingVersion)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Installer.Common.ps1')
 $release=Get-LibrarySearchRelease
@@ -10,7 +10,7 @@ if((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'src\L
 $output=Join-Path $PSScriptRoot 'shared'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $coreName='LibrarySearch.Core-'+$CoreBindingVersion+'.dll'
-if($ManagedRuntime -ne 'netfx48'){$coreName='LibrarySearch.Core-'+$CoreBindingVersion+'-net'+$ManagedRuntime.Substring(3,1)+'.dll'}
+if($ManagedRuntime -ne 'netfx48'){$coreName='LibrarySearch.Core-'+$CoreBindingVersion+'-net'+($ManagedRuntime -replace '^net|windows$','')+'.dll'}
 $core=Join-Path $output $coreName
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $absoluteSources=@($sources | ForEach-Object {Join-Path $PSScriptRoot $_})

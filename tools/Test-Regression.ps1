@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$BuildDirectory,[ValidateSet('netfx48','net6windows','net8windows')][string]$ManagedRuntime='netfx48',[string]$DotNet=$env:LIBRARYSEARCH_DOTNET,[string]$RuntimeVersion,[switch]$Headless=$true)
+﻿param([Parameter(Mandatory=$true)][string]$BuildDirectory,[ValidateSet('netfx48','net6windows','net8windows','net10windows')][string]$ManagedRuntime='netfx48',[string]$DotNet=$env:LIBRARYSEARCH_DOTNET,[string]$RuntimeVersion,[switch]$Headless=$true)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent;$build=[IO.Path]::GetFullPath($BuildDirectory)
 $tests=Join-Path $root 'plugin/tests';$output=Join-Path $root ('.artifacts/regression-'+$ManagedRuntime+'-'+[Guid]::NewGuid().ToString('N').Substring(0,6));New-Item -ItemType Directory -Force -Path $output|Out-Null
@@ -39,7 +39,8 @@ foreach($name in $testNames){
   . (Join-Path $build 'Build.Modern.ps1')
   $testName=$name+'-'+$ManagedRuntime
   Build-LibrarySearchModern -DotNet $DotNet -ManagedRuntime $ManagedRuntime -AssemblyName $testName -Sources @($source) -References @($core) -Destination (Join-Path $output ($testName+'.dll')) -OutputType Exe -CopyReferences
-  $number=$ManagedRuntime.Substring(3,1);$bin=Join-Path $build ('.modern-build/'+$testName+'/bin/Release/net'+$number+'.0-windows')
+  $number=$ManagedRuntime -replace '^net|windows$',''
+  $bin=Join-Path $build ('.modern-build/'+$testName+'/bin/Release/net'+$number+'.0-windows')
   Copy-Item -LiteralPath $core -Destination $bin -Force
   if($RuntimeVersion){
    if($RuntimeVersion -notmatch '^\d+\.\d+\.\d+$' -or $RuntimeVersion.Split('.')[0] -ne $number){throw 'RuntimeVersion must match the test target'}

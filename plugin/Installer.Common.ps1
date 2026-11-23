@@ -45,18 +45,32 @@ function Resolve-LibrarySearchPayloadPath([string]$Relative){
  if(!$path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)){throw 'Payload path leaves package root'}
  return $path
 }
+function Get-LibrarySearchHostRuntime($Target){
+ if($Target.ManagedRuntime){return [string]$Target.ManagedRuntime}
+ return 'netfx48'
+}
+function Get-LibrarySearchHostSuffix([int]$AdMajor,[string]$ManagedRuntime){
+ $suffix='AD'+$AdMajor
+ if($ManagedRuntime -eq 'net10windows'){$suffix+='-net10'}
+ return $suffix
+}
+function Resolve-LibrarySearchAdRuntime([int]$AdMajor,[string]$AdVersion,[string]$SdkRuntime){
+ # Starting with 26.12, AD hosts plugins in .NET 10 even if an interface assembly still targets .NET 8.
+ if($AdMajor -eq 26 -and $AdVersion -match '^26\.(\d+)(?:\.|$)' -and [int]$Matches[1] -ge 12){return 'net10windows'}
+ return $SdkRuntime
+}
 function Get-LibrarySearchSdkRuntime([string]$Classes){
  if(!$script:SdkRuntimeCache){$script:SdkRuntimeCache=@{}}
  $hash=(Get-FileHash -LiteralPath $Classes).Hash
  if($script:SdkRuntimeCache.ContainsKey($hash)){return $script:SdkRuntimeCache[$hash]}
  # Inspect metadata in a fresh CLR process so same-name SDK assemblies cannot bind to another target.
  $quoted=$Classes.Replace("'","''")
- $probe="`$ErrorActionPreference='Stop'; try { `$refs=[Reflection.Assembly]::ReflectionOnlyLoadFrom('$quoted').GetReferencedAssemblies(); `$modern=@(`$refs|Where-Object {`$_.Name -eq 'System.Runtime'}); if(`$modern.Count -eq 1 -and `$modern[0].Version.Major -in @(6,8)){Write-Output ('net'+`$modern[0].Version.Major+'windows')}elseif(@(`$refs|Where-Object {`$_.Name -eq 'mscorlib' -and `$_.Version.Major -eq 4}).Count -eq 1){Write-Output 'netfx48'}else{throw 'Unsupported SDK CLR'} }catch{Write-Error `$_;exit 1}"
+ $probe="`$ErrorActionPreference='Stop'; try { `$refs=[Reflection.Assembly]::ReflectionOnlyLoadFrom('$quoted').GetReferencedAssemblies(); `$modern=@(`$refs|Where-Object {`$_.Name -eq 'System.Runtime'}); if(`$modern.Count -eq 1 -and `$modern[0].Version.Major -in @(6,8,10)){Write-Output ('net'+`$modern[0].Version.Major+'windows')}elseif(@(`$refs|Where-Object {`$_.Name -eq 'mscorlib' -and `$_.Version.Major -eq 4}).Count -eq 1){Write-Output 'netfx48'}else{throw 'Unsupported SDK CLR'} }catch{Write-Error `$_;exit 1}"
  $probe="`$ProgressPreference='SilentlyContinue';"+$probe
  $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
  $shell=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
  $runtime=(& $shell -NoProfile -EncodedCommand $encoded|Out-String).Trim()
- if($LASTEXITCODE -ne 0 -or $runtime -notin @('netfx48','net6windows','net8windows')){throw '无法识别 AD 接口运行环境，已停止安装。'}
+ if($LASTEXITCODE -ne 0 -or $runtime -notin @('netfx48','net6windows','net8windows','net10windows')){throw '无法识别 AD 接口运行环境，已停止安装。'}
  $script:SdkRuntimeCache[$hash]=$runtime;return $runtime
 }
 function Get-LibrarySearchAdInfo([string]$System,[switch]$AllowSdkSnapshot){
@@ -109,7 +123,8 @@ function Get-LibrarySearchAdInfo([string]$System,[switch]$AllowSdkSnapshot){
   }
  }
  if($major -lt 18){throw '无法可靠识别可用的 64 位 AD18+ 版本。请指定已安装 AD 的 System 目录。'}
- $runtime=Get-LibrarySearchSdkRuntime (Join-Path $systemPath 'Altium.Dxp.Classes.dll')
+ $sdkRuntime=Get-LibrarySearchSdkRuntime (Join-Path $systemPath 'Altium.Dxp.Classes.dll')
+ $runtime=Resolve-LibrarySearchAdRuntime $major $fullVersion $sdkRuntime
  return [pscustomobject]@{System=$systemPath;Application=$exe;AdMajor=$major;AdVersion=$fullVersion;Architecture='x64';ManagedRuntime=$runtime;VersionSource=$versionSource;ApplicationSHA256=(Get-FileHash -LiteralPath $exe).Hash}
 }
 function Get-LibrarySearchHostManifest {
@@ -145,18 +160,20 @@ function Get-LibrarySearchHostManifest {
  foreach($target in $targets){
   if([string]$target.AdMajor -notmatch '^\d{1,3}$' -or [int]$target.AdMajor -lt 1){throw 'Invalid AD major in host manifest'}
   $major=[int]$target.AdMajor
-  if($seen.ContainsKey($major)){throw 'Duplicate AD major in host manifest'};$seen[$major]=$true
+  $runtime=Get-LibrarySearchHostRuntime $target
+  if($runtime -notin @('netfx48','net6windows','net8windows','net10windows')){throw 'Unsupported runtime core'}
+  $suffix=Get-LibrarySearchHostSuffix $major $runtime
+  if($seen.ContainsKey($suffix)){throw 'Duplicate adapter path in host manifest'};$seen[$suffix]=$true
   $hostVersion=$release.Version
   if($manifest.SchemaVersion -eq 2){if($target.HostComponentVersion -cne $binding){throw 'Unexpected frozen adapter version'};$hostVersion=$target.HostComponentVersion}
-  $expectedDll='hosts\AD'+$major+'\LibrarySearch-'+$hostVersion+'-AD'+$major+'.dll'
-  $expectedIns='hosts\AD'+$major+'\LibrarySearch.ins'
+  $expectedDll='hosts\'+$suffix+'\LibrarySearch-'+$hostVersion+'-'+$suffix+'.dll'
+  $expectedIns='hosts\'+$suffix+'\LibrarySearch.ins'
   if($target.Dll -cne $expectedDll -or $target.Registration -cne $expectedIns){throw 'Host payload paths do not match AD major'}
-  $runtime=if($target.ManagedRuntime){$target.ManagedRuntime}else{'netfx48'}
   $selectedCore=$manifest
   if($runtime -ne 'netfx48'){
    $matches=@($manifest.RuntimeCores|Where-Object {$_.ManagedRuntime -eq $runtime})
    if($matches.Count -ne 1){throw 'Missing runtime core'};$selectedCore=$matches[0]
-   $runtimeNumber=if($runtime -eq 'net6windows'){6}elseif($runtime -eq 'net8windows'){8}else{throw 'Unsupported runtime core'}
+   $runtimeNumber=$runtime -replace '^net|windows$',''
    if($selectedCore.CorePath -cne ('shared\LibrarySearch.Core-'+$binding+'-net'+$runtimeNumber+'.dll')){throw 'Invalid runtime core path'}
    $runtimeFile=Resolve-LibrarySearchPayloadPath $selectedCore.CorePath
    if(!(Test-Path -LiteralPath $runtimeFile) -or (Get-FileHash -LiteralPath $runtimeFile).Hash -ne $selectedCore.CoreSHA256){throw 'Runtime core is missing or changed'}
@@ -164,7 +181,7 @@ function Get-LibrarySearchHostManifest {
   }
   if($target.CoreSHA256 -ne $selectedCore.CoreSHA256 -or ($target.CorePath -and $target.CorePath -cne $selectedCore.CorePath)){throw ('AD'+$major+' host was built with another runtime core; rebuild the matrix')}
   if($manifest.SchemaVersion -eq 2){
-   $matches=@($proof.Targets|Where-Object {$_.AdMajor -eq $major})
+   $matches=@($proof.Targets|Where-Object {$_.AdMajor -eq $major -and (Get-LibrarySearchHostRuntime $_) -eq $runtime})
    if($matches.Count -ne 1 -or $matches[0].HostPath -cne $target.Dll -or $matches[0].HostSHA256 -ne $target.DllSHA256 -or $matches[0].CorePath -cne $selectedCore.CorePath -or $matches[0].CoreSHA256 -ne $selectedCore.CoreSHA256 -or $matches[0].ManagedRuntime -ne $runtime -or @($matches[0].CheckedMembers).Count -lt 15){throw 'Adapter and core do not match their ABI verification'}
   }
   foreach($pair in @(@($target.Dll,$target.DllSHA256),@($target.Registration,$target.RegistrationSHA256))){
@@ -181,11 +198,13 @@ function Get-LibrarySearchHostManifest {
  return $manifest
 }
 function Select-LibrarySearchHost($Info,$Manifest){
- $hostMatches=@($Manifest.Targets | Where-Object {[int]$_.AdMajor -eq $Info.AdMajor})
- if($hostMatches.Count -eq 1){$runtime=if($hostMatches[0].ManagedRuntime){$hostMatches[0].ManagedRuntime}else{'netfx48'};if($runtime -eq $Info.ManagedRuntime){return $hostMatches[0]}}
- $candidates=@($Manifest.Targets|Where-Object {$(if($_.ManagedRuntime){$_.ManagedRuntime}else{'netfx48'}) -eq $Info.ManagedRuntime}|Sort-Object @{Expression={[Math]::Abs([int]$_.AdMajor-[int]$Info.AdMajor)}},AdMajor)
+ $candidates=@($Manifest.Targets|Where-Object {(Get-LibrarySearchHostRuntime $_) -eq $Info.ManagedRuntime})
+ $exact=@($candidates|Where-Object {[int]$_.AdMajor -eq $Info.AdMajor})
+ if($exact.Count -eq 1){return $exact[0]}
+ if($exact.Count -gt 1){throw 'Duplicate AD version and runtime in host manifest'}
+ if($Info.ManagedRuntime -eq 'net10windows'){throw ('Altium Designer '+$Info.AdVersion+' 使用 .NET 10。此安装包缺少该版本的 .NET 10 插件。')}
  if($candidates.Count -eq 0){throw '没有运行环境匹配的插件，暂时无法安装此 AD 版本。'}
- return $candidates[0]
+ return ($candidates|Sort-Object @{Expression={[Math]::Abs([int]$_.AdMajor-[int]$Info.AdMajor)}},AdMajor|Select-Object -First 1)
 }
 function Get-LibrarySearchSystem([string]$Requested,[switch]$NoDialog,[switch]$RequirePayload){
  $manifest=$null

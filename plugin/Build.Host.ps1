@@ -14,12 +14,13 @@ $core=Resolve-LibrarySearchPayloadPath $shared.CorePath
 if((Get-FileHash -LiteralPath $core).Hash -ne $shared.CoreSHA256){throw 'Shared DLL changed after compilation'}
 foreach($entry in $shared.CoreSources){if((Get-FileHash -LiteralPath (Resolve-LibrarySearchPayloadPath $entry.Path)).Hash -ne $entry.SHA256){throw 'Shared source changed; rebuild the core'}}
 $major=$info.AdMajor;$version=$release.Version
-$relative='hosts\AD'+$major
+$suffix=Get-LibrarySearchHostSuffix $major $info.ManagedRuntime
+$relative='hosts\'+$suffix
 $output=Join-Path $PSScriptRoot $relative
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $hostSource='host-source\AD'+$major+'\Plugin.cs'
 if(!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $hostSource))){$hostSource='src\Plugin.cs'}
-$dllName='LibrarySearch-'+$version+'-AD'+$major+'.dll'
+$dllName='LibrarySearch-'+$version+'-'+$suffix+'.dll'
 $dll=Join-Path $output $dllName
 $bootstrap=Join-Path $output 'HostRuntime.g.cs'
 $sdkVersion=$info.AdVersion.Replace('\','\\').Replace('"','\"')
@@ -40,7 +41,9 @@ $manifestPath=Join-Path $PSScriptRoot 'hosts\targets.json'
 $targets=@()
 if(Test-Path -LiteralPath $manifestPath){
  $previous=Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
- if($previous.PluginVersion -eq $version){$targets=@($previous.Targets | Where-Object {[int]$_.AdMajor -ne $major})}
+ if($previous.PluginVersion -eq $version){
+  $targets=@($previous.Targets | Where-Object {[int]$_.AdMajor -ne $major -or (Get-LibrarySearchHostRuntime $_) -ne $info.ManagedRuntime})
+ }
 }
 $target.ApplicationSHA256=$info.ApplicationSHA256
 $target.VersionSource=$info.VersionSource
@@ -48,5 +51,5 @@ $target.ManagedRuntime=$info.ManagedRuntime;$target.CorePath=$shared.CorePath
 $targets+=([pscustomobject]$target)
 $legacy=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'shared/build-info.json')|ConvertFrom-Json
 $runtimeCores=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'shared') -Filter 'build-info-net*windows.json'|ForEach-Object {Get-Content -Raw -Encoding UTF8 -LiteralPath $_.FullName|ConvertFrom-Json})
-[ordered]@{SchemaVersion=1;PluginVersion=$version;Architecture='x64';CorePath=$legacy.CorePath;CoreSHA256=$legacy.CoreSHA256;CoreSources=@($legacy.CoreSources);RuntimeCores=$runtimeCores;Targets=@($targets | Sort-Object AdMajor)} | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $manifestPath
+[ordered]@{SchemaVersion=1;PluginVersion=$version;Architecture='x64';CorePath=$legacy.CorePath;CoreSHA256=$legacy.CoreSHA256;CoreSources=@($legacy.CoreSources);RuntimeCores=$runtimeCores;Targets=@($targets | Sort-Object AdMajor,ManagedRuntime)} | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $manifestPath
 Write-Host ('AD'+$major+' host compiled against '+$info.AdVersion+'; not installed or tested.')

@@ -13,9 +13,11 @@ $entries|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $sum -Encoding UTF8
 }
 $fixture=Join-Path $run 'package'
 Copy-InstallerFixture $PackageDirectory $fixture
+. (Join-Path $fixture 'Installer.Common.ps1')
 if($PreviousPackage){
  $previousFixture=Join-Path $run 'previous'
  Copy-InstallerFixture $PreviousPackage $previousFixture
+ $previousManifest=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $previousFixture 'hosts/targets.json')|ConvertFrom-Json
 }
 $configPath=[IO.Path]::GetFullPath($SdkConfig);$configRoot=Split-Path $configPath -Parent
 $config=Get-Content -Raw -Encoding UTF8 -LiteralPath $configPath|ConvertFrom-Json
@@ -23,12 +25,20 @@ $manifest=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $fixture 'host
 $passed=0
 foreach($sdk in $config.Targets){
  if($AdMajors.Count -gt 0 -and [int]$sdk.AdMajor -notin $AdMajors){continue}
- $major=[int]$sdk.AdMajor;$target=Join-Path $run ('AD'+$major+'/System');New-Item -ItemType Directory -Force -Path $target|Out-Null
  $source=if([IO.Path]::IsPathRooted($sdk.System)){$sdk.System}else{Join-Path $configRoot $sdk.System};$source=[IO.Path]::GetFullPath($source)
+ $info=Get-LibrarySearchAdInfo $source -AllowSdkSnapshot
+ $major=[int]$sdk.AdMajor
+ if($info.AdMajor -ne $major){throw 'SDK configuration does not match the installed AD major'}
+ $hostTarget=@($manifest.Targets|Where-Object {$_.AdMajor -eq $major -and (Get-LibrarySearchHostRuntime $_) -eq $info.ManagedRuntime})
+ if($hostTarget.Count -ne 1){throw ('Missing exact target for AD'+$major+' / '+$info.ManagedRuntime)}
+ $hostTarget=$hostTarget[0]
+ $suffix=Get-LibrarySearchHostSuffix $major $info.ManagedRuntime
+ $target=Join-Path $run ($suffix+'/System');New-Item -ItemType Directory -Force -Path $target|Out-Null
  Copy-Item -LiteralPath (Join-Path (Split-Path $source -Parent) 'X2.exe') -Destination (Split-Path $target -Parent)
  foreach($dll in @('Altium.Dxp.Classes.dll','Altium.Dxp.Interfaces.dll')){Copy-Item -LiteralPath (Join-Path $source $dll) -Destination $target}
  # Use real launcher bytes. No version override or cloned SDK-origin.json is used.
- if($PreviousPackage){
+ $testUpgrade=$PreviousPackage -and ($info.ManagedRuntime -ne 'net10windows' -or @($previousManifest.Targets|Where-Object {$_.AdMajor -eq $major -and (Get-LibrarySearchHostRuntime $_) -eq $info.ManagedRuntime}).Count -eq 1)
+ if($testUpgrade){
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $previousFixture 'Install.ps1') -AltiumSystem $target
   if($LASTEXITCODE -ne 0){throw "Previous package installation failed for AD$major"}
   $statePath=Join-Path $target 'LibrarySearchBeta/install-state.json'
@@ -45,22 +55,27 @@ foreach($sdk in $config.Targets){
  $state=Get-Content -Raw -LiteralPath (Join-Path $target 'LibrarySearchBeta/install-state.json')|ConvertFrom-Json
  if($state.Version -ne $manifest.PluginVersion){throw 'Installed version does not match the release manifest'}
  $reg=Get-Content -Raw -LiteralPath (Join-Path $target 'LibrarySearch.ins')
- if($state.AdMajor -ne $major -or $reg -notmatch ([regex]::Escape($state.HostDll)) -or $state.HostDll -notmatch ('-AD'+$major+'\.dll$')){throw 'Wrong version registered'}
- if(@(Get-ChildItem -LiteralPath $target -Filter 'LibrarySearch-*-AD*.dll').Count -ne 1){throw 'Extra host copied to the wrong AD'}
- $hostTarget=@($manifest.Targets|Where-Object {$_.AdMajor -eq $major})[0]
+ if($state.AdMajor -ne $major -or $reg -notmatch ([regex]::Escape($state.HostDll)) -or $state.HostDll -cne [IO.Path]::GetFileName($hostTarget.Dll)){throw 'Wrong version registered'}
+ $expectedHosts=@($state.HostDll)
+ if($testUpgrade){$expectedHosts+=$previousState.HostDll}
+ $actualHosts=@(Get-ChildItem -LiteralPath $target -Filter 'LibrarySearch-*-AD*.dll' -File | ForEach-Object Name)
+ if((($actualHosts|Sort-Object -Unique) -join ',') -cne (($expectedHosts|Sort-Object -Unique) -join ',')){throw 'Unexpected host DLL deployed'}
  $expectedCore=if($hostTarget.CorePath){$hostTarget.CorePath}else{$manifest.CorePath}
  if($state.CoreDll -cne [IO.Path]::GetFileName($expectedCore) -or (Get-FileHash -LiteralPath (Join-Path $target $state.CoreDll)).Hash -ne $hostTarget.CoreSHA256){throw 'Wrong runtime core deployed'}
- if(@(Get-ChildItem -LiteralPath $target -Filter 'LibrarySearch.Core-*.dll').Count -ne 1){throw 'Extra runtime core deployed'}
+ $expectedCores=@($state.CoreDll)
+ if($testUpgrade){$expectedCores+=$previousState.CoreDll}
+ $actualCores=@(Get-ChildItem -LiteralPath $target -Filter 'LibrarySearch.Core-*.dll' -File | ForEach-Object Name)
+ if((($actualCores|Sort-Object -Unique) -join ',') -cne (($expectedCores|Sort-Object -Unique) -join ',')){throw 'Unexpected runtime core deployed'}
  if((Get-FileHash -LiteralPath (Join-Path $target $state.HostDll)).Hash -ne $hostTarget.DllSHA256){throw 'Host hash changed'}
  if(Get-Item -LiteralPath (Join-Path $target $state.HostDll) -Stream Zone.Identifier -ErrorAction SilentlyContinue){throw 'Download marker remains'}
  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Uninstall.ps1') -AltiumSystem $target
  if($LASTEXITCODE -ne 0){throw 'Uninstall fixture failed'}
- if($PreviousPackage){
+ if($testUpgrade){
   foreach($item in $rollbackHashes.GetEnumerator()){
    if((Get-FileHash -LiteralPath (Join-Path $target $item.Key)).Hash -ne $item.Value){throw "Rollback changed $($item.Key)"}
   }
   Write-Host "PASS: AD$major upgraded from $($previousState.Version) to $($state.Version) and restored previous registration, state, host and core"
  }elseif(Test-Path -LiteralPath (Join-Path $target 'LibrarySearch.ins')){throw 'Uninstall fixture retained a new registration'}
- $passed++;Write-Host ('PASS: AD'+$major+' actual executable detection, matching host install, hash and uninstall')
+ $passed++;Write-Host ('PASS: AD'+$major+' / '+$info.ManagedRuntime+' executable detection, matching host install, hash and uninstall')
 }
 Write-Host ('RESULT: '+$passed+' SDK targets passed isolated installer integration. Actual AD runtime acceptance remains pending.')

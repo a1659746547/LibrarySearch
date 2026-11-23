@@ -14,6 +14,7 @@ namespace LibrarySearch {
   readonly Label loading=new Label();
   readonly ModelSearchPageCache cache=new ModelSearchPageCache();
   string actionText="放置符号";
+  [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   public string ActionText {get{return actionText;}set{actionText=value;fetch.Text=value;}}
   CancellationTokenSource pending;
   ModelSearchPage current;
