@@ -212,10 +212,17 @@ function Get-LibrarySearchSystem([string]$Requested,[switch]$NoDialog,[switch]$R
  if($Requested){$info=Get-LibrarySearchAdInfo $Requested;if($RequirePayload){$null=Select-LibrarySearchHost $info $manifest};return $info.System}
  $candidates=New-Object 'System.Collections.Generic.List[string]'
  foreach($base in @($env:ProgramFiles,${env:ProgramFiles(x86)},'D:\Program Files')){
-  if($base){$folder=Join-Path $base 'Altium';if(Test-Path -LiteralPath $folder){Get-ChildItem -LiteralPath $folder -Directory | ForEach-Object {$candidates.Add((Join-Path $_.FullName 'System'))}}}
+  if(!$base -or !(Test-Path -LiteralPath $base -PathType Container)){continue}
+  $folder=Join-Path $base 'Altium'
+  if(Test-Path -LiteralPath $folder -PathType Container){
+   Get-ChildItem -LiteralPath $folder -Directory | ForEach-Object {$candidates.Add((Join-Path $_.FullName 'System'))}
+  }
  }
  foreach($key in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')){
-  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -match 'Altium Designer' -and $_.InstallLocation} | ForEach-Object {$candidates.Add((Join-Path $_.InstallLocation 'System'))}
+  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object {
+   $_.DisplayName -match 'Altium Designer' -and $_.InstallLocation -and
+   (Test-Path -LiteralPath $_.InstallLocation -PathType Container)
+  } | ForEach-Object {$candidates.Add((Join-Path $_.InstallLocation 'System'))}
  }
  $choices=@(foreach($candidate in ($candidates | Sort-Object -Unique)){
   try{$info=Get-LibrarySearchAdInfo $candidate;if($RequirePayload){$null=Select-LibrarySearchHost $info $manifest};$info.System}catch{}

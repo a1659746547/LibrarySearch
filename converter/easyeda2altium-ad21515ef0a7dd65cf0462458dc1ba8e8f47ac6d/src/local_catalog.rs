@@ -110,9 +110,10 @@ impl Writer {
   let result=(||{
    let mut checked=std::collections::HashSet::new();
    for segment in segments {
-    let entries=read_segment(previous,segment)?;
-    for entry in &entries {
+    let mut entries=read_segment(previous,segment)?;
+    for entry in &mut entries {
      if checked.insert(entry.library.clone())&&!Path::new(&entry.library).is_file(){return Err(Error::InvalidArg("本地库提取缓存缺失".into()));}
+     entry.description=crate::local_index::repair_cp1252_gbk(&entry.description);
      self.best.observe(entry);self.count+=1;serde_json::to_writer(&mut self.search,entry)?;self.search.write_all(b"\n")?;
     }
     self.segments.push(segment.clone());
@@ -136,15 +137,20 @@ pub fn search(request:&SearchRequest)->Result<SearchResult>{
  if index.schema_version!=3||index.records.len()>PREVIEW||index.segments.iter().any(|s|!valid_segment_name(&s.file))||index.segments.iter().try_fold(0usize,|n,s|n.checked_add(s.count))!=Some(index.record_count){return Err(Error::InvalidArg("本地库清单格式无效，请重新扫描".into()));}
  let query=request.query.trim().to_lowercase();
  if index.records_file!="search-records.ndjson"{return Err(Error::InvalidArg("本地库搜索数据路径无效".into()));}
- if query.is_empty()&&request.kind==0{return Ok(SearchResult{schema_version:1,total:index.record_count,records:index.records});}
+ if query.is_empty()&&request.kind==0{
+  let mut records=index.records;
+  for entry in &mut records {entry.description=crate::local_index::repair_cp1252_gbk(&entry.description);}
+  return Ok(SearchResult{schema_version:1,total:index.record_count,records});
+ }
  let data=path.parent().ok_or_else(||Error::InvalidArg("本地库清单位置无效".into()))?.join(&index.records_file);
  if crate::local_index::linked_directory(&data){return Err(Error::InvalidArg("本地库搜索数据被重定向".into()));}
  let mut reader=BufReader::new(std::fs::File::open(data)?);let mut line=Vec::new();let mut read_count=0;
  let mut best=Best::default();let mut total=0;
  loop {
    line.clear();let bytes=reader.by_ref().take(MAX_JSON+1).read_until(b'\n',&mut line)?;if bytes==0{break;}if bytes as u64>MAX_JSON{return Err(Error::InvalidArg("本地库搜索记录异常过大".into()));}
-   let entry:Entry=serde_json::from_slice(&line)?;read_count+=1;
+   let mut entry:Entry=serde_json::from_slice(&line)?;read_count+=1;
    if (request.kind==1&&entry.kind!="Symbol")||(request.kind==2&&entry.kind!="Footprint"){continue;}
+   entry.description=crate::local_index::repair_cp1252_gbk(&entry.description);
    let code=Path::new(&entry.source).file_stem().and_then(|s|s.to_str()).unwrap_or("");
    if !query.is_empty()&&![entry.name.as_str(),code,entry.models.as_str(),entry.description.as_str()].iter().any(|s|s.to_lowercase().contains(&query)){continue;}
    total+=1;best.observe(&entry);

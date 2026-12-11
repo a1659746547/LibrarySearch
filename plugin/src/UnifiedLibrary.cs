@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Diagnostics;
 using System.Collections.Generic;
@@ -13,8 +14,34 @@ namespace LibrarySearch {
   internal static bool Enabled {get{return !string.IsNullOrWhiteSpace(converter);}}
   internal static void Configure(string executable){converter=File.Exists(executable)?Path.GetFullPath(executable):null;}
   internal static string SymbolName(LibraryPackage p){if(p.SymbolHash==null||p.SymbolHash.Length<12||p.FootprintHash==null||p.FootprintHash.Length<12)throw new IOException("缓存校验信息不完整，请重新获取元件。");return "LS_"+LibraryStore.Normalize(p.Code)+"_"+p.SymbolHash.Substring(0,12)+p.FootprintHash.Substring(0,12);}
-  internal static string FootprintName(LibraryPackage p){if(p.FootprintHash==null||p.FootprintHash.Length<20)throw new IOException("缓存校验信息不完整，请重新获取元件。");return "LS_"+LibraryStore.Normalize(p.Code)+"_"+p.FootprintHash.Substring(0,20);}
-  public sealed class MergeInput {public string Code,SymbolName,SymbolAlias,FootprintName,FootprintAlias,SymbolPath,FootprintPath;}
+  static string StandardFootprintName(LibraryPackage package,string partId=null){
+   string hash=package.FootprintContentHash;
+   if(string.IsNullOrEmpty(hash)||!Regex.IsMatch(hash,@"\A[a-f0-9]{64}\z"))return null;
+   foreach(string name in new[]{package.SourceFootprintName,package.PackageName}){
+    if(string.IsNullOrWhiteSpace(name))continue;
+    string stem=Regex.Replace(name.Trim(),@"[^A-Za-z0-9_.+()-]+","_").Trim('_','.').ToUpperInvariant();
+    if(!Regex.IsMatch(stem,@"[A-Z]|\A[0-9]{4,6}\z")||Regex.IsMatch(stem,@"\A(?:C[0-9]+|LS_C[0-9]+_.*|P_C[0-9]+_.*|N[._]?(?:A|C)|NONE|NULL|UNKNOWN|UNSPECIFIED|PACKAGE|FOOTPRINT|DEFAULT)\z"))continue;
+    // Use directly addressable PcbLib storage and keep dimensional qualifiers intact.
+    if(stem.Length>18){
+     int end=18, familyEnd=stem.IndexOf('_');
+     if(familyEnd>0&&familyEnd<=18&&stem[18]!='_'&&stem[18]!='-')end=stem.LastIndexOfAny(new[]{'_','-'},18);
+     stem=stem.Substring(0,end).TrimEnd('_','.','-','+','(');
+    }
+    string identity=partId==null?hash:Digest("project-footprint-1|"+partId+"|"+hash);
+    return stem+"_"+identity.Substring(0,12).ToUpperInvariant();
+   }
+   return null;
+  }
+  internal static string FootprintName(LibraryPackage p){
+   if(p.FootprintHash==null||p.FootprintHash.Length<20)throw new IOException("缓存校验信息不完整，请重新获取元件。");
+   return StandardFootprintName(p)??LegacyFootprintName(p);
+  }
+  static string LegacyFootprintName(LibraryPackage package){return "LS_"+LibraryStore.Normalize(package.Code)+"_"+package.FootprintHash.Substring(0,20);}
+  public sealed class MergeInput {public string Code,SymbolName,SymbolAlias,FootprintName,FootprintAlias,SymbolPath,FootprintPath,FootprintContentHash;}
+  static MergeInput DownloadedPair(LibraryPackage package,LibraryRecord[] records,string symbol,string footprint,string contentHash){
+   return new MergeInput{Code=package.Code,SymbolName=package.SymbolName,SymbolAlias=symbol,FootprintName=package.FootprintName,
+    FootprintAlias=footprint,SymbolPath=records[0].FilePath,FootprintPath=records[1].FilePath,FootprintContentHash=contentHash};
+  }
   public sealed class MergeSummary {public int SchemaVersion,Symbols,Footprints,Models;}
   public sealed class State {public int SchemaVersion;public string Signature,SymbolHash,FootprintHash;public int Symbols,Footprints,Models;public string[] SkippedCodes;}
   public sealed class Journal {public State Previous,Next;}
@@ -133,8 +160,11 @@ namespace LibrarySearch {
     try{
      var package=Json.Read<LibraryPackage>(file);if(package==null||code!=package.Code)throw new IOException("已下载编号索引不匹配。");
      var records=store.Records(package,true);
-     inputs.Add(new MergeInput{Code=package.Code,SymbolName=package.SymbolName,SymbolAlias=SymbolName(package),FootprintName=package.FootprintName,FootprintAlias=FootprintName(package),SymbolPath=records[0].FilePath,FootprintPath=records[1].FilePath});
-     key.Append(package.Code).Append('|').Append(package.SymbolHash).Append('|').Append(package.FootprintHash).Append('|').Append(package.SymbolName).Append('|').Append(package.FootprintName).Append('\n');
+     string standardName=StandardFootprintName(package);
+     inputs.Add(DownloadedPair(package,records,SymbolName(package),standardName??LegacyFootprintName(package),standardName==null?null:package.FootprintContentHash));
+     key.Append(package.Code).Append('|').Append(package.SymbolHash).Append('|').Append(package.FootprintHash).Append('|').Append(package.SymbolName).Append('|').Append(package.FootprintName);
+     if(standardName!=null)key.Append('|').Append(standardName);
+     key.Append('\n');
     }catch(Exception error){
      if(error is OperationCanceledException||error is OutOfMemoryException)throw;
      invalid.Add(code);key.Append("needs-refetch|").Append(code).Append('\n');UserLog.Write("Excluded invalid downloaded pair "+code+"; original files retained",error);
@@ -192,19 +222,21 @@ namespace LibrarySearch {
   // A project library saved in AD can contain edits that the converter cannot
   // round-trip. Keep it in place and give new placements distinct library names.
   static string ProjectPartId(LibraryPackage package){
-   return LibraryStore.Normalize(package.Code)+"_"+Digest("project-part-1|"+package.SymbolHash+"|"+package.FootprintHash).Substring(0,16);
+   string identity="project-part-1|"+package.SymbolHash+"|"+package.FootprintHash;
+   string standardName=StandardFootprintName(package);
+   if(standardName!=null)identity+="|"+standardName;
+   return LibraryStore.Normalize(package.Code)+"_"+Digest(identity).Substring(0,16);
   }
   static ProjectFiles PreparePart(string projectTotal,LibraryRecord record,LibraryRecord[] selected){
    var package=record.Package;
-   string code=LibraryStore.Normalize(package.Code),id=ProjectPartId(package);
+   string id=ProjectPartId(package);
    string parts=Path.Combine(Path.GetDirectoryName(projectTotal),"Parts"),folder=Path.Combine(parts,id);
-   string symbol="S_"+id,footprint="P_"+id;
+   string symbol="S_"+id,footprint=StandardFootprintName(package,id)??("P_"+id);
    CheckManagedPaths(parts);CheckManagedPaths(folder);
    string sch=Path.Combine(folder,id+".SchLib"),pcb=Path.Combine(folder,id+".PcbLib");
    if(IsRedirected(sch)||IsRedirected(pcb))throw new IOException("独立元件库指向其他位置："+folder);
    string signature="pcb-storage-2-"+id;
-   var input=new MergeInput{Code=code,SymbolPath=selected[0].FilePath,SymbolName=package.SymbolName,SymbolAlias=symbol,
-    FootprintPath=selected[1].FilePath,FootprintName=package.FootprintName,FootprintAlias=footprint};
+   var input=DownloadedPair(package,selected,symbol,footprint,null);
    if(!Directory.Exists(folder)){
     Directory.CreateDirectory(parts);
     string stage=Path.Combine(parts,".p-"+Guid.NewGuid().ToString("N").Substring(0,12));
@@ -240,7 +272,8 @@ namespace LibrarySearch {
      var ready=previous;string signature="project-6-pcb-storage-"+current.SymbolHash+current.FootprintHash+record.Package.SymbolHash+record.Package.FootprintHash;
      if(previous==null||previous.Signature!=signature){
       var package=record.Package;
-      var inputs=new List<MergeInput>{new MergeInput{Code=package.Code,SymbolName=package.SymbolName,SymbolAlias=SymbolName(package),FootprintName=package.FootprintName,FootprintAlias=FootprintName(package),SymbolPath=selected[0].FilePath,FootprintPath=selected[1].FilePath},new MergeInput{SymbolPath=Library(global,true),FootprintPath=Library(global,false)}};
+      string standardName=StandardFootprintName(package);
+      var inputs=new List<MergeInput>{DownloadedPair(package,selected,SymbolName(package),standardName??LegacyFootprintName(package),standardName==null?null:package.FootprintContentHash),new MergeInput{SymbolPath=Library(global,true),FootprintPath=Library(global,false)}};
       // Keep parts and old 3D revisions already used by this project, even if
       // their source cache was deleted or upgraded in the global download store.
       if(previous!=null)inputs.Add(new MergeInput{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false)});

@@ -384,9 +384,20 @@ fn write_library_models(cf: &mut CompoundFile, library: &Library) -> Result<()> 
 
     for (i, model) in library.models.iter().enumerate() {
         let payload = if model.step_data.is_empty() {
-            Vec::new()
+            match &model.cached_zlib {
+                Some((_, raw)) => raw.clone(),
+                None => Vec::new(),
+            }
+        } else if let Some((fp, raw)) = &model.cached_zlib {
+            if *fp == super::model3d::step_fingerprint(model.step_data.as_bytes()) {
+                raw.clone()
+            } else {
+                let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+                encoder.write_all(model.step_data.as_bytes())?;
+                encoder.finish()?
+            }
         } else {
-            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
             encoder.write_all(model.step_data.as_bytes())?;
             encoder.finish()?
         };

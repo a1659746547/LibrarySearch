@@ -165,6 +165,7 @@ pub fn make_model_entry(ee_model: &Ee3dModel, raw_step: Vec<u8>) -> Model3d {
         dz: Coord::from_mm(ee_model.translation_z_mm).to_raw(),
         checksum: 0,
         step_data: String::from_utf8_lossy(&raw_step).into_owned(),
+        ..Default::default()
     }
 }
 

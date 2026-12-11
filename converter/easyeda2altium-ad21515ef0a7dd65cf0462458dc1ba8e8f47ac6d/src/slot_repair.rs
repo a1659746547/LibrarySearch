@@ -59,6 +59,53 @@ pub fn repair(source:&Path,library:&Path,code:&str)->Result<usize>{
     cf.flush()?;Ok(count)
 }
 
+pub fn footprint_content_hash(library: &Path) -> Result<String> {
+    let mut compound = cfb::open(library)?;
+    let paths: Vec<_> = compound.walk().filter(|entry| entry.is_stream())
+        .map(|entry| entry.path().to_path_buf()).collect();
+    let mut footprint_data = paths.iter().filter(|path| {
+        path.components().count() == 3 && path.file_name().is_some_and(|name| name == "Data")
+            && path.parent().and_then(Path::file_name).is_some_and(|name| name != "Library" && name != "FileVersionInfo")
+    });
+    let data = footprint_data.next().ok_or_else(|| problem("footprint data stream missing"))?;
+    if footprint_data.next().is_some() {
+        return Err(problem("expected a single footprint for content hashing"));
+    }
+    let component = data.parent().ok_or_else(|| problem("footprint storage missing"))?;
+    let mut streams: Vec<_> = paths.iter().filter_map(|path| {
+        if let Ok(relative) = path.strip_prefix(component) {
+            return (relative != Path::new("Parameters")).then(|| (format!("footprint/{}", relative.display()), path));
+        }
+        path.starts_with("/Library/Models").then(|| (path.display().to_string(), path))
+    }).collect();
+    streams.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+    hash.update(b"LibrarySearch footprint content v1\0");
+    for (key, path) in streams {
+        let mut stream = compound.open_stream(path)?;
+        if path == data {
+            let mut block_length = [0; 4];
+            stream.read_exact(&mut block_length)?;
+            let offset = u64::from(u32::from_le_bytes(block_length) & 0x00ff_ffff) + 4;
+            if offset > stream.len() {
+                return Err(problem("invalid footprint name block"));
+            }
+            stream.seek(SeekFrom::Start(offset))?;
+        }
+        let length = stream.len() - stream.stream_position()?;
+        hash.update(&(key.len() as u64).to_le_bytes());
+        hash.update(key.as_bytes());
+        hash.update(&length.to_le_bytes());
+        let mut buffer = [0; 16384];
+        loop {
+            let read = stream.read(&mut buffer)?;
+            if read == 0 { break; }
+            hash.update(&buffer[..read]);
+        }
+    }
+    Ok(hash.finish().as_ref().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 #[cfg(test)]mod tests{
  use super::*;
  fn pad(points:&str)->EeFootprintPad{EeFootprintPad{number:"1".into(),center_x:1.0,center_y:2.0,hole_length:4.0,hole_radius:0.5,hole_points:points.into(),..Default::default()}}

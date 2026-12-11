@@ -15,7 +15,14 @@ try{
  if([int]$target.AdMajor -ne [int]$info.AdMajor){Write-Host ('兼容安装：AD'+$info.AdMajor+' 使用 AD'+$target.AdMajor+' 适配器，请在此版本 AD 中自行验证。') -ForegroundColor Yellow}
  if($CheckOnly){Write-Host ('包校验通过。目标 AD'+$info.AdMajor+' / '+$info.AdVersion+'；宿主：'+[IO.Path]::GetFileName($target.Dll));exit 0}
  if(Get-Process X2 -ErrorAction SilentlyContinue){throw '请先保存工程并完全关闭所有 AD 实例，再安装。安装器不会关闭 AD。'}
- if(!(Test-LibrarySearchAdmin)){exit (Start-LibrarySearchElevated $PSCommandPath $system)}
+ if(!(Test-LibrarySearchAdmin)){
+  $elevatedExit=Start-LibrarySearchElevated $PSCommandPath $system
+  if($elevatedExit -eq 0){
+   Write-Host ('安装完成：LibrarySearch '+$release.Version+' / AD'+$info.AdMajor) -ForegroundColor Green
+   Write-Host '重新打开 AD，通过右下角 Panels → LibrarySearch 打开面板。'
+  }
+  exit $elevatedExit
+ }
  $version=$release.Version
  $registration=Join-Path $system 'LibrarySearch.ins'
  if((Test-Path -LiteralPath $registration) -and (Get-Content -Raw -LiteralPath $registration) -notmatch "EditorName\s*=\s*'LibrarySearch'"){throw '同名注册文件属于其他插件，停止覆盖。'}

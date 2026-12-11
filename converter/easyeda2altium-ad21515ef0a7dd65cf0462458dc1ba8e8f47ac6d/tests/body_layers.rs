@@ -45,7 +45,7 @@ fn detects_bottom_from_types_or_legacy_pair_without_assuming_a_fixed_layer_numbe
     }
     assert!(!body_layers::is_bottom(&body,None));
 }
-fn input(path:&Path)->Input {Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into()}}
+fn input(path:&Path)->Input {Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into(),footprint_content_hash:None}}
 #[test]
 fn old_downloads_and_project_totals_move_bodies_only_and_keep_bottom_pair_on_remerge() {
     let root=std::env::temp_dir().join(format!("ls-body-layers-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));std::fs::create_dir_all(&root).unwrap();

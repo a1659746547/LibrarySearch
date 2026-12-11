@@ -29,6 +29,16 @@ use crate::parameter::ParameterMap;
 impl Library {
     /// Parse a `.PcbLib` file from an in-memory buffer.
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
+        Self::from_bytes_inner(bytes, true)
+    }
+
+    /// Parse a `.PcbLib` file while keeping embedded 3D STEP models in their
+    /// original zlib-compressed form for fast zero-recompression merging.
+    pub fn from_bytes_keep_compressed(bytes: Vec<u8>) -> Result<Self> {
+        Self::from_bytes_inner(bytes, false)
+    }
+
+    fn from_bytes_inner(bytes: Vec<u8>, decompress_models: bool) -> Result<Self> {
         let mut cf = CompoundFile::open(bytes)?;
         let mut library = Self::default();
         let mut diagnostics = Vec::new();
@@ -37,7 +47,7 @@ impl Library {
         preserve_root_streams(&mut cf, &mut library)?;
         let section_keys = read_section_keys(&mut cf)?;
         library.section_keys = section_keys.clone();
-        read_library(&mut cf, &mut library, &section_keys, &mut diagnostics)?;
+        read_library(&mut cf, &mut library, &section_keys, &mut diagnostics, decompress_models)?;
 
         library.diagnostics = diagnostics;
         Ok(library)
@@ -201,6 +211,7 @@ fn read_library(
     library: &mut Library,
     section_keys: &BTreeMap<String, String>,
     diagnostics: &mut Vec<Diagnostic>,
+    decompress_models: bool,
 ) -> Result<()> {
     if !cf.is_storage("Library") {
         return Err(Error::corrupt_in("missing Library storage", "Library"));
@@ -259,13 +270,13 @@ fn read_library(
     }
 
     if cf.is_storage("Library/Models") {
-        read_models(cf, library)?;
+        read_models(cf, library, decompress_models)?;
     }
 
     Ok(())
 }
 
-fn read_models(cf: &mut CompoundFile, library: &mut Library) -> Result<()> {
+fn read_models(cf: &mut CompoundFile, library: &mut Library, decompress_models: bool) -> Result<()> {
     let mut metas: Vec<BTreeMap<String, String>> = Vec::new();
     if let Some(data) = cf.try_read_stream("Library/Models/Data")? {
         let mut br = BinaryReader::new(Cursor::new(data))?;
@@ -323,10 +334,18 @@ fn read_models(cf: &mut CompoundFile, library: &mut Library) -> Result<()> {
             }
         }
         if !compressed.is_empty() {
-            let mut decoder = ZlibDecoder::new(&compressed[..]);
-            let mut step = Vec::new();
-            decoder.read_to_end(&mut step).map_err(Error::Io)?;
-            model.step_data = String::from_utf8_lossy(&step).into_owned();
+            if decompress_models {
+                let mut decoder = ZlibDecoder::new(&compressed[..]);
+                let mut step = Vec::new();
+                decoder.read_to_end(&mut step).map_err(Error::Io)?;
+                model.step_data = String::from_utf8_lossy(&step).into_owned();
+                if model.step_data.as_bytes() == step.as_slice() {
+                    let fp = super::model3d::step_fingerprint(model.step_data.as_bytes());
+                    model.cached_zlib = Some((fp, compressed));
+                }
+            } else {
+                model.cached_zlib = Some((0, compressed));
+            }
         }
         library.models.push(model);
     }

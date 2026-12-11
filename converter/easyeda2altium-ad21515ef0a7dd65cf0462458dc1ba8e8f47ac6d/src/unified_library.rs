@@ -6,7 +6,7 @@ use crate::{Error,Result};
 
 #[derive(Deserialize)]
 #[serde(rename_all="PascalCase")]
-pub struct Input {pub code:Option<String>,pub symbol_name:Option<String>,pub symbol_alias:Option<String>,pub footprint_name:Option<String>,pub footprint_alias:Option<String>,pub symbol_path:String,pub footprint_path:String}
+pub struct Input {pub code:Option<String>,pub symbol_name:Option<String>,pub symbol_alias:Option<String>,pub footprint_name:Option<String>,pub footprint_alias:Option<String>,pub symbol_path:String,pub footprint_path:String,pub footprint_content_hash:Option<String>}
 #[derive(Deserialize)]
 #[serde(rename_all="PascalCase")]
 pub struct Request {pub model_namespace:String,pub entries:Vec<Input>}
@@ -126,10 +126,10 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
  let namespace=u128::from_str_radix(&request.model_namespace,16).map_err(|_|invalid("invalid model namespace"))?;
  if request.model_namespace.len()!=32{return Err(invalid("invalid model namespace length"));}
  let mut sch=sch::Library::default();let mut pcb=pcb::Library::default();crate::cli::populate_pcb_library_defaults(&mut pcb);
- let mut font_table=Vec::new();let mut symbols=BTreeSet::new();let mut footprints=BTreeSet::new();let mut model_sequence=0u128;
+ let mut font_table=Vec::new();let mut symbols=BTreeSet::new();let mut footprints=BTreeMap::new();let mut model_sequence=0u128;
  for input in &request.entries {
   let source_sch=sch::Library::from_bytes(bytes(&input.symbol_path)?)?;
-  let source_pcb=pcb::Library::from_bytes(bytes(&input.footprint_path)?)?;
+  let source_pcb=pcb::Library::from_bytes_keep_compressed(bytes(&input.footprint_path)?)?;
   if !source_sch.embedded_images.is_empty()||source_sch.raw_storage_stream.is_some()||source_sch.components.iter().any(|c|!c.images.is_empty()){
    return Err(invalid("embedded schematic images require a resource-aware importer"));
   }
@@ -145,7 +145,19 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
     crate::body_layers::set_body_layer(body,bottom);
    }
    if input.code.is_some(){component.name=input.footprint_alias.clone().filter(|s|!s.is_empty()&&s.is_ascii()&&!s.contains(['|','/','\\'])).ok_or_else(||invalid("missing footprint alias"))?;}
-   if !footprints.insert(component.name.to_lowercase()){continue;}
+   match footprints.entry(component.name.to_lowercase()) {
+    std::collections::btree_map::Entry::Occupied(existing) => {
+     if let (Some(previous),Some(current))=(existing.get(),input.footprint_content_hash.as_ref()) {
+      if previous!=current{return Err(invalid(&format!("footprint name matches different content: {}",component.name)));}
+     }
+     continue;
+    }
+    std::collections::btree_map::Entry::Vacant(slot) => {slot.insert(input.footprint_content_hash.clone());}
+   }
+   if input.footprint_content_hash.is_some() {
+    component.description = None;
+    component.additional_parameters.retain(|key,_| !["LCSC Part","MPN","Manufacturer"].iter().any(|field|key.eq_ignore_ascii_case(field)));
+   }
    // A project aggregate can also contain names not issued by this plugin.
    // Only migrate drawings for an identified download or its versioned alias.
    if input.code.is_some() || is_downloaded_alias(&component.name) {
@@ -187,11 +199,11 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
   }
  }
  for component in &sch.components {for model in &component.implementations{
-  if model.model_type.as_deref()==Some("PCBLIB")&&model.model_name.as_ref().is_some_and(|name|!footprints.contains(&name.to_lowercase())){return Err(invalid("symbol references a missing footprint"));}
+  if model.model_type.as_deref()==Some("PCBLIB")&&model.model_name.as_ref().is_some_and(|name|!footprints.contains_key(&name.to_lowercase())){return Err(invalid("symbol references a missing footprint"));}
  }}
  let result=Summary{schema_version:1,symbols:sch.components.len(),footprints:pcb.components.len(),models:pcb.models.len()};
  let sch_bytes=sch.to_bytes()?;let pcb_bytes=pcb.to_bytes()?;
- let reread_sch=sch::Library::from_bytes(sch_bytes.clone())?;let reread_pcb=pcb::Library::from_bytes(pcb_bytes.clone())?;
+ let reread_sch=sch::Library::from_bytes(sch_bytes.clone())?;let reread_pcb=pcb::Library::from_bytes_keep_compressed(pcb_bytes.clone())?;
  if reread_sch.components.len()!=result.symbols||reread_pcb.components.len()!=result.footprints||reread_pcb.models.len()!=result.models{return Err(invalid(&format!("merged library readback failed: symbols {}/{}, footprints {}/{}, models {}/{}",reread_sch.components.len(),result.symbols,reread_pcb.components.len(),result.footprints,reread_pcb.models.len(),result.models)));}
  std::fs::write(output.with_extension("SchLib"),sch_bytes)?;std::fs::write(output.with_extension("PcbLib"),pcb_bytes)?;
  Ok(result)

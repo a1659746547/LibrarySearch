@@ -20,14 +20,38 @@ fn native_path(path:&Path)->String {
 }
 fn add_warning(warnings:&mut Vec<String>,message:String){if warnings.len()<200 {warnings.push(message);}}
 fn valid_name(name:&str)->bool { !name.trim().is_empty()&&!name.contains(['|','\t','\r','\n','\0']) }
+pub(crate) fn repair_cp1252_gbk(text: &str) -> String {
+    if text.is_ascii()
+        || text
+            .chars()
+            .any(|c| matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF))
+    {
+        return text.to_string();
+    }
+    let (raw, _, encode_err) = encoding_rs::WINDOWS_1252.encode(text);
+    if encode_err {
+        return text.to_string();
+    }
+    let (decoded, decode_err) = encoding_rs::GBK.decode_without_bom_handling(&raw);
+    if !decode_err
+        && decoded
+            .chars()
+            .any(|c| matches!(c as u32, 0x4E00..=0x9FFF))
+    {
+        decoded.into_owned()
+    } else {
+        text.to_string()
+    }
+}
+
 fn symbol_entries(library:&sch::Library,path:&Path,source:&Path)->Vec<Entry>{
     library.components.iter().filter(|item|valid_name(&item.name)).map(|item|{
         let names:Vec<_>=item.implementations.iter().filter(|model|model.model_type.as_deref().is_some_and(|kind|kind.eq_ignore_ascii_case("PCBLIB"))).filter_map(|model|model.model_name.as_deref()).filter(|name|valid_name(name)).collect();
-        Entry{name:item.name.clone(),kind:"Symbol".into(),library:native_path(path),source:native_path(source),models:names.join("; "),description:item.description.clone().unwrap_or_default()}
+        Entry{name:item.name.clone(),kind:"Symbol".into(),library:native_path(path),source:native_path(source),models:names.join("; "),description:repair_cp1252_gbk(item.description.as_deref().unwrap_or_default())}
     }).collect()
 }
 fn footprint_entries(library:&pcb::Library,path:&Path,source:&Path)->Vec<Entry>{
-    library.components.iter().filter(|item|valid_name(&item.name)).map(|item|Entry{name:item.name.clone(),kind:"Footprint".into(),library:native_path(path),source:native_path(source),models:String::new(),description:item.description.clone().unwrap_or_default()}).collect()
+    library.components.iter().filter(|item|valid_name(&item.name)).map(|item|Entry{name:item.name.clone(),kind:"Footprint".into(),library:native_path(path),source:native_path(source),models:String::new(),description:repair_cp1252_gbk(item.description.as_deref().unwrap_or_default())}).collect()
 }
 pub(crate) fn linked_directory(path:&Path)->bool{
     let Ok(metadata)=std::fs::symlink_metadata(path) else{return true};
@@ -71,7 +95,7 @@ async fn inspect(path:&Path,cache:&Path,index:usize)->Result<Vec<Entry>>{
     let extension=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
     match extension.as_str(){
         "schlib"=>Ok(symbol_entries(&sch::Library::read(path).await?,path,path)),
-        "pcblib"=>Ok(footprint_entries(&pcb::Library::read(path).await?,path,path)),
+        "pcblib"=>Ok(footprint_entries(&pcb::Library::from_bytes_keep_compressed(std::fs::read(path)?)?,path,path)),
         "intlib"=>{
             let library=IntegratedLibrary::read(path).await?;
             let mut records=Vec::new();
@@ -145,4 +169,19 @@ pub async fn run(request_path:&Path,output:&Path)->Result<()> {
     let index:Catalog=writer.finish(request.roots,files.len(),warnings,sources,cache_hits)?;
     println!("索引完成：{} 个库文件，{} 个元件，{} 个缓存段",index.scanned_files,index.record_count,index.segments.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    use super::repair_cp1252_gbk;
+
+    #[test]
+    fn repairs_gbk_mojibake_from_cp1252_without_breaking_latin_units() {
+        assert_eq!(repair_cp1252_gbk("µ¥µ¶µ¥Í¶/³£¿ª"), "单刀单投/常开");
+        assert_eq!(repair_cp1252_gbk("µ¥µ¶Ë«Í¶"), "单刀双投");
+        assert_eq!(repair_cp1252_gbk("ÌùÆ¬ÎÞË¿Ó¡"), "贴片无丝印");
+        assert_eq!(repair_cp1252_gbk("10µF ±5% 50V"), "10µF ±5% 50V");
+        assert_eq!(repair_cp1252_gbk("Chip Capacitor; Body 1..."), "Chip Capacitor; Body 1...");
+        assert_eq!(repair_cp1252_gbk("贴片电阻 0603"), "贴片电阻 0603");
+    }
 }

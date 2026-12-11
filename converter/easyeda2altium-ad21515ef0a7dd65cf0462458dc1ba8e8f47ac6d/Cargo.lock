@@ -274,6 +274,7 @@ dependencies = [
  "clap",
  "encoding_rs",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

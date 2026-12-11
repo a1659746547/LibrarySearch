@@ -37,10 +37,10 @@ namespace LibrarySearch.Serialization {
 
 namespace LibrarySearch {
  public static class ReleaseInfo {
-  public const string Version="1.1.6";
+  public const string Version="1.1.8";
   public const string RuntimeFolder=Version+"-pcb3";
   public const string Title="LibrarySearch";
-  public const string Acquisition="source-pin-width-slot-path-8-layers";
+  public const string Acquisition="source-pin-width-slot-path-9-clean-3d";
   public const string Format="ad-appearance-step-4";
   public const string StepFormat="ad-body-pin-curves-text-step-3";
   public const string PreviousFormat="ad-body-pin-curves-text-2";
@@ -121,6 +121,7 @@ namespace LibrarySearch {
   public string DescriptionSource {get;set;}
   public string Description {get;set;}
   public string PackageName {get;set;}
+  public string SourceFootprintName {get;set;}
   public string ManufacturerPart {get;set;}
  }
  public sealed class LibraryPackage {
@@ -132,6 +133,8 @@ namespace LibrarySearch {
   public string RelativeFolder {get;set;}
   public string SymbolHash {get;set;}
   public string FootprintHash {get;set;}
+  public string FootprintContentHash {get;set;}
+  public string SourceFootprintName {get;set;}
   public string DownloadedUtc {get;set;}
   public string Warning {get;set;}
   public string Release {get;set;}
@@ -358,7 +361,8 @@ namespace LibrarySearch {
    if(package.AcquisitionVersion==ReleaseInfo.Acquisition)return true;
    return UnifiedLibrary.Enabled && package.Format==ReleaseInfo.Format && package.PinGeometryVersion=="svg-line-1" &&
     (package.AcquisitionVersion=="source-pin-width-slot-path-6-paired-footprint" ||
-     package.AcquisitionVersion=="source-pin-width-slot-path-7-value");
+     package.AcquisitionVersion=="source-pin-width-slot-path-7-value" ||
+     package.AcquisitionVersion=="source-pin-width-slot-path-8-layers");
   }
   public LibraryRecord[] Records(LibraryPackage package,bool verifyHash){
    if(package==null||(package.Format!=ReleaseInfo.Format&&package.Format!=ReleaseInfo.StepFormat&&package.Format!=ReleaseInfo.PreviousFormat)||Normalize(package.Code)!=package.Code)throw new IOException("库索引版本需要更新，请重新获取该元件。");
@@ -422,7 +426,11 @@ namespace LibrarySearch {
     string metadataPath=Path.ChangeExtension(output,"metadata.json");
     if(!File.Exists(metadataPath)||new FileInfo(metadataPath).Length>65536)throw new IOException("元件简介数据缺失或过大，请安装完整新版。");
     var metadata=Json.Read<ComponentMetadata>(metadataPath);if(metadata==null)throw new IOException("元件简介数据无效。");
+    var content=Regex.Match(log,@"(?m)^\s*footprint-content-v1: ([a-f0-9]{64})\s*$");
+    if(!content.Success)throw new IOException("封装数据校验信息缺失，请重新安装完整包。");
     var package=new LibraryPackage{DescriptionRefreshRequired=refresh,AcquisitionVersion=ReleaseInfo.Acquisition,DescriptionVersion=metadata.DescriptionVersion,DescriptionSource=metadata.DescriptionSource,PinGeometryVersion="svg-line-1",Description=CleanDescription(metadata.Description),PackageName=CleanDescription(metadata.PackageName),ManufacturerPart=CleanDescription(metadata.ManufacturerPart),Appearance=style,AppearanceKey=styleKey,Model3dStatus=model.Groups[1].Value,Format=ReleaseInfo.Format,Code=code,SymbolName=symbolName,FootprintName=footprintName,RelativeFolder=Path.Combine("Components",code,revision),SymbolHash=Hash(output+".SchLib"),FootprintHash=Hash(output+".PcbLib"),DownloadedUtc=DateTime.UtcNow.ToString("o"),Release=ReleaseInfo.Version,Warning=log.IndexOf("warning:",StringComparison.OrdinalIgnoreCase)>=0?"部分图形暂不支持，请先查看来源库并核对引脚和外形。":""};
+    package.SourceFootprintName=CleanDescription(metadata.SourceFootprintName);
+    package.FootprintContentHash=content.Groups[1].Value;
     File.WriteAllText(Path.Combine(run,"SOURCE.txt"),"嘉立创EDA/EasyEDA官方库 (JLCEDA/EasyEDA Official Library)\r\nhttps://lceda.cn/\r\nhttps://easyeda.com/\r\n"+code+"\r\nLibrarySearch "+ReleaseInfo.Version+"\r\n符号外观："+style.Label+"。\r\n符号与封装；"+package.Model3dLabel+"。STEP 嵌入 PcbLib，随封装库复制。\r\n",Encoding.UTF8);
     File.WriteAllText(Path.Combine(run,"converter.log"),log,Encoding.UTF8);Json.WriteAtomic(Path.Combine(run,"component.json"),package);
     string destination=ContainedPath(root,package.RelativeFolder);Directory.CreateDirectory(Path.GetDirectoryName(destination));Directory.Move(run,destination);
@@ -518,7 +526,7 @@ namespace LibrarySearch {
      if(process.ExitCode!=0)throw new IOException("在线获取失败，请检查 C 编号和网络；详情可通过“设置 → 导出反馈”查看。");
      if(!Regex.IsMatch(log,@"(?m)^\s*source-input: pinned-cad-1\s*$"))throw new IOException("元件处理版本不匹配，请安装完整新版。");
      if(!Regex.IsMatch(log,@"(?m)^\s*footprint-identity: "+Regex.Escape(footprintIdentity)+@"\s*$"))throw new IOException("符号与封装未正确配对，请安装完整新版。");
-     string repairLog=RunRepairHelper(helper,"--lcsc-id "+code+" --source \""+snapshot+"\" --library \""+output+".PcbLib\"",workingDirectory,cancellation);
+     string repairLog=RunRepairHelper(helper,"--content-hash --lcsc-id "+code+" --source \""+snapshot+"\" --library \""+output+".PcbLib\"",workingDirectory,cancellation);
      return sourceLog+log+repairLog;
     }finally{try{if(!process.HasExited){process.Kill();process.WaitForExit(5000);}}catch(Exception error){UserLog.Write("Stop converter",error);}}
    }

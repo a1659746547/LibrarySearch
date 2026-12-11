@@ -439,7 +439,7 @@ fn make_parameter(name: &str, value: &str, font_id: i32) -> Parameter {
     }
 }
 
-fn make_implementation(footprint_name: &str) -> Implementation {
+pub(crate) fn make_implementation(footprint_name: &str) -> Implementation {
     Implementation {
         model_name: Some(footprint_name.to_string()),
         model_type: Some("PCBLIB".to_string()),

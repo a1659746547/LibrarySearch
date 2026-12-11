@@ -3,20 +3,68 @@ use altium::{sch,pcb,coord::CoordPoint};
 use easyeda2altium::unified_library::{Input,Request,merge};
 fn folder()->PathBuf{static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);let p=std::env::temp_dir().join(format!("ls-unified-{}-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed)));std::fs::create_dir(&p).unwrap();p}
 fn pair(root:&Path,code:&str,family:&str,step:&str)->Input{
+ pair_named(root,code,family,step,"SAME_FOOTPRINT")
+}
+fn pair_named(root:&Path,code:&str,family:&str,step:&str,name:&str)->Input{
  let mut sch=sch::Library::default();
  for (key,value) in [("FontIdCount","2"),("FontName1","Times New Roman"),("Size1","10"),("FontName2",family),("Size2","8")]{sch.file_header_parameters.insert(key.into(),value.into());}
  let mut symbol=sch::Component::new("SAME_MODEL");symbol.lib_reference=Some("SAME_MODEL".into());symbol.add_default_labels("U",2);
  symbol.labels.push(sch::Label{text:"TEXT".into(),font_id:2,..Default::default()});
  symbol.pins.push(sch::Pin{name:Some("VCC".into()),designator:Some("1".into()),name_font_mode:2,name_custom_font_id:2,name_custom_color:0x123456,designator_font_mode:2,designator_custom_font_id:2,show_name:false,show_designator:true,..Default::default()});
- symbol.implementations.push(sch::Implementation{model_type:Some("PCBLIB".into()),model_name:Some("SAME_FOOTPRINT".into()),..Default::default()});sch.components.push(symbol);
- let mut pcb=pcb::Library::default();let mut footprint=pcb::Component::new("SAME_FOOTPRINT");
+ symbol.implementations.push(sch::Implementation{model_type:Some("PCBLIB".into()),model_name:Some(name.into()),..Default::default()});sch.components.push(symbol);
+ let mut pcb=pcb::Library::default();let mut footprint=pcb::Component::new(name);
+ footprint.additional_parameters.insert("LCSC Part".into(),code.into());
  footprint.pads.push(pcb::primitives::Pad{designator:Some("1".into()),..Default::default()});
  footprint.component_bodies.push(pcb::primitives::ComponentBody{model_embed:true,model_id:Some("same-model-id".into()),model_2d_location:CoordPoint::mils(33.0,-38.0),model_3d_rot_z:90.0,..Default::default()});
  pcb.components.push(footprint);pcb.models.push(pcb::Model3d{id:"same-model-id".into(),is_embedded:true,step_data:format!("ISO-10303-21;HEADER;ENDSEC;DATA;/*{step}*/ENDSEC;END-ISO-10303-21;"),..Default::default()});
  let s=root.join(format!("{code}.SchLib"));let p=root.join(format!("{code}.PcbLib"));std::fs::write(&s,sch.to_bytes().unwrap()).unwrap();std::fs::write(&p,pcb.to_bytes().unwrap()).unwrap();
- Input{code:Some(code.into()),symbol_name:Some("SAME_MODEL".into()),symbol_alias:Some(format!("LS_{code}_pair")),footprint_name:Some("SAME_FOOTPRINT".into()),footprint_alias:Some(format!("LS_{code}_footprint")),symbol_path:s.to_string_lossy().into(),footprint_path:p.to_string_lossy().into()}
+ Input{code:Some(code.into()),symbol_name:Some("SAME_MODEL".into()),symbol_alias:Some(format!("LS_{code}_pair")),footprint_name:Some(name.into()),footprint_alias:Some(format!("LS_{code}_footprint")),symbol_path:s.to_string_lossy().into(),footprint_path:p.to_string_lossy().into(),footprint_content_hash:None}
 }
 fn request(entries:Vec<Input>)->Request{Request{model_namespace:"aabbccddeeff00112233445566778899".into(),entries}}
+
+#[test]
+fn standard_aliases_share_matching_footprints_and_keep_legacy_links() {
+    use easyeda2altium::slot_repair::footprint_content_hash;
+    let dir = folder();
+    let legacy = dir.join("legacy");
+    merge(&request(vec![pair(&dir, "C99665", "Arial", "OLD")]), &legacy).unwrap();
+    let mut first = pair(&dir, "C1", "Arial", "SAME STEP");
+    let mut second = pair_named(&dir, "C2", "Arial", "SAME STEP", "PRIVATE_SOURCE_NAME");
+    let mut different = pair(&dir, "C3", "Arial", "DIFFERENT STEP");
+    let first_hash = footprint_content_hash(Path::new(&first.footprint_path)).unwrap();
+    let second_hash = footprint_content_hash(Path::new(&second.footprint_path)).unwrap();
+    let different_hash = footprint_content_hash(Path::new(&different.footprint_path)).unwrap();
+    assert_eq!(first_hash, second_hash);
+    assert_ne!(first_hash, different_hash);
+    let mut second_library = pcb::Library::from_bytes(std::fs::read(&second.footprint_path).unwrap()).unwrap();
+    second_library.components[0].pads[0].hole_size = altium::coord::Coord::from_mils(10.0);
+    let different_pad = dir.join("different-pad.PcbLib");
+    std::fs::write(&different_pad, second_library.to_bytes().unwrap()).unwrap();
+    assert_ne!(first_hash, footprint_content_hash(&different_pad).unwrap());
+    for (entry, hash) in [(&mut first, first_hash), (&mut second, second_hash), (&mut different, different_hash)] {
+        entry.footprint_alias = Some(format!("SOT-23-3_{}", hash[..12].to_ascii_uppercase()));
+        entry.footprint_content_hash = Some(hash);
+    }
+    let out = dir.join("project");
+    let summary = merge(&request(vec![first, second, different, plain(&legacy)]), &out).unwrap();
+    assert_eq!((summary.symbols, summary.footprints, summary.models), (4, 3, 3));
+    let schematic = sch::Library::from_bytes(std::fs::read(out.with_extension("SchLib")).unwrap()).unwrap();
+    let footprint_bytes = std::fs::read(out.with_extension("PcbLib")).unwrap();
+    let footprints = pcb::Library::from_bytes(footprint_bytes.clone()).unwrap();
+    let mut storage = altium::compound::CompoundFile::open(footprint_bytes).unwrap();
+    let names: Vec<_> = schematic.components.iter().map(|symbol| {
+        let model = &symbol.implementations[0];
+        let name = model.model_name.as_deref().unwrap();
+        assert_eq!(model.data_file_entities, vec![name]);
+        assert!(footprints.component(name).is_some());
+        assert!(storage.read_stream(&format!("{name}/Data")).is_ok());
+        name
+    }).collect();
+    assert_eq!(names[0], names[1]);
+    assert_ne!(names[0], names[2]);
+    assert_eq!(names[3], "LS_C99665_footprint");
+    std::fs::remove_dir_all(dir).unwrap();
+}
 
 #[test]
 fn eco_addresses_ordinary_names_directly_and_retains_long_names() {
@@ -87,7 +135,7 @@ fn upgrading_generated_libraries_reserves_mechanical_one_in_downloads_and_projec
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
-fn plain(path:&Path)->Input{Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into()}}
+fn plain(path:&Path)->Input{Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into(),footprint_content_hash:None}}
 #[test]fn duplicate_human_names_keep_distinct_pairs_fonts_pins_and_step_resources(){
  let f=folder();let a=pair(&f,"C1","Arial","FIRST");let b=pair(&f,"C2","Courier New","SECOND");let before=std::fs::read(&a.symbol_path).unwrap();let out=f.join("LibrarySearch");
  let summary=merge(&request(vec![a,b]),&out).unwrap();assert_eq!((summary.symbols,summary.footprints,summary.models),(2,2,2));

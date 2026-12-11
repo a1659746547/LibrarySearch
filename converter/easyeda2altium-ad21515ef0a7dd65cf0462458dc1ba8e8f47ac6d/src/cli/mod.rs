@@ -109,18 +109,16 @@ pub async fn run() -> Result<()> {
                 }
             }
             let metadata = serde_json::json!({"Description": description.chars().take(4000).collect::<String>(),"DescriptionSource":description_source,"DescriptionVersion":if product_description.is_some(){"product-cn-1"}else{"cad"},
-                "PackageName": ee.info.package, "ManufacturerPart": ee.info.mpn});
+                "PackageName": ee.info.package, "ManufacturerPart": ee.info.mpn,
+                "SourceFootprintName": cad.pointer("/packageDetail/dataStr/head/c_para/package")
+                    .and_then(serde_json::Value::as_str).filter(|name| !name.trim().is_empty())
+                    .or_else(|| cad.pointer("/packageDetail/title").and_then(serde_json::Value::as_str))});
             std::fs::write(output.with_extension("metadata.json"), serde_json::to_vec(&metadata)?)?;
             let use_custom_pin_font = args.font.is_some();
             let mut component = convert_symbol(&ee, &custom_fields, use_custom_pin_font);
             if let Some(identity) = &args.footprint_id {
-                for implementation in &mut component.implementations {
-                    if implementation.model_type.as_deref() == Some("PCBLIB") {
-                        implementation.model_name = Some(identity.clone());
-                        implementation.data_file_kinds = vec!["PCBLib".into()];
-                        implementation.data_file_entities = vec![identity.clone()];
-                    }
-                }
+                component.implementations.retain(|model| model.model_type.as_deref() != Some("PCBLIB"));
+                component.implementations.push(crate::convert::symbol::make_implementation(identity));
             }
             crate::convert::symbol::register_symbol_text_fonts(&mut sch_library, &ee, &mut component, args.font.as_deref());
             if let Some(style) = &appearance { style.apply(&mut sch_library, &ee, &mut component)?; eprintln!("  appearance: applied"); }
@@ -143,8 +141,24 @@ pub async fn run() -> Result<()> {
                     let step = if want_3d {api.get_step(&model.uuid).await} else {Ok(api.cached_step(&model.uuid))};
                     match step {
                         Ok(Some(step_bytes)) => {
+                            let step_bytes = match crate::convert::strip_easyeda_logos(&step_bytes) {
+                                Some((cleaned, report)) => {
+                                    eprintln!(
+                                        "  model3d-logo-strip: solids={} merged13={} merged5={} faces={}",
+                                        report.removed_solids,
+                                        report.removed_merged_13_groups,
+                                        report.removed_merged_5_groups,
+                                        report.removed_faces
+                                    );
+                                    cleaned
+                                }
+                                None => step_bytes,
+                            };
                             if crate::convert::model3d::align_xy_to_projection(&mut model, &step_bytes) {
                                 eprintln!("  model3d-alignment: XY ({:.4}, {:.4}) mm from source outline", model.translation_x_mm, model.translation_y_mm);
+                            }
+                            if crate::convert::model3d::align_z_to_surface(&mut model, &step_bytes) {
+                                eprintln!("  model3d-alignment: Z ({:.4}) mm from rotated STEP minZ", model.translation_z_mm);
                             }
                             match attach_3d_model(&mut pcb_library, &model, step_bytes) {
                                 Ok(()) => { ee_fp.model_3d = Some(model); model_status = "embedded"; }
