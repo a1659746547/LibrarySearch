@@ -31,12 +31,34 @@ impl Library {
         let section_keys = read_section_keys(&mut cf)?;
         library.section_keys = section_keys.clone();
 
+        let root_storages: Vec<String> = cf
+            .list_children("/")?
+            .into_iter()
+            .filter(|e| e.is_storage)
+            .map(|e| e.name)
+            .collect();
+
         for name in component_names {
             let section_key = section_keys
                 .get(&name)
                 .cloned()
                 .unwrap_or_else(|| section_key_from_name(&name));
-            if let Some(component) = read_component(&mut cf, &section_key)? {
+            let component = match read_component(&mut cf, &section_key)? {
+                Some(c) => Some(c),
+                None => {
+                    // Recover legacy SchLib files whose 31-char truncated storage
+                    // name ended with trailing whitespace trimmed by ParameterMap.
+                    if let Some(legacy_key) = root_storages
+                        .iter()
+                        .find(|s| s.trim_end_matches([' ', '\t', '\r', '\n']).eq_ignore_ascii_case(&section_key))
+                    {
+                        read_component(&mut cf, legacy_key)?
+                    } else {
+                        None
+                    }
+                }
+            };
+            if let Some(component) = component {
                 library.components.push(component);
             }
         }
@@ -92,10 +114,16 @@ fn section_key_from_name(name: &str) -> String {
             _ => c,
         })
         .collect();
-    if sanitized.len() > 31 {
+    let truncated: String = if sanitized.chars().count() > 31 {
         sanitized.chars().take(31).collect()
     } else {
         sanitized
+    };
+    let trimmed = truncated.trim_end_matches([' ', '\t', '\r', '\n']);
+    if trimmed.is_empty() {
+        "Component".to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 
@@ -202,6 +230,9 @@ fn storage_matches_component(
         .cloned()
         .unwrap_or_else(|| section_key_from_name(&component.name));
     storage_name.eq_ignore_ascii_case(&key)
+        || storage_name
+            .trim_end_matches([' ', '\t', '\r', '\n'])
+            .eq_ignore_ascii_case(&key)
 }
 
 fn read_component(cf: &mut CompoundFile, section_key: &str) -> Result<Option<Component>> {

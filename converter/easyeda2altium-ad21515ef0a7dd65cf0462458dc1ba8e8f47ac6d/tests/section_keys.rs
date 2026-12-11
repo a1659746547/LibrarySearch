@@ -1,6 +1,6 @@
 //! Byte contracts independent of the production SectionKeys reader/writer.
 //! AD / AltiumSharp: i32 count, then TWO [u32 size][u8 len][bytes] blocks.
-use altium::{pcb,compound::CompoundFile};
+use altium::{compound::CompoundFile, pcb, sch};
 const NAME:&str="LS_C365735_514e894f5fc1cbd19ecb";
 const KEY:&str="P00000007";
 fn library()->Vec<u8>{
@@ -29,4 +29,48 @@ fn replace(table:&[u8])->Vec<u8>{let mut cf=CompoundFile::open(library()).unwrap
 #[test]fn extra_bytes_and_duplicate_references_are_rejected(){
  let mut b=expected();b.push(0);assert!(pcb::Library::from_bytes(replace(&b)).is_err());
  let mut b=expected();b[0]=2;b.extend(sized(NAME));b.extend(sized(KEY));assert!(pcb::Library::from_bytes(replace(&b)).is_err());
+}
+
+#[test]
+fn sch_section_key_trims_trailing_space_at_31_char_boundary() {
+    let long_name = "HX 5.2X5.2X2.0H SWITCH TACTILE SPST-NO 0.05A 12V";
+    let mut lib = sch::Library::default();
+    let mut comp = sch::Component::new(long_name);
+    comp.lib_reference = Some(long_name.into());
+    comp.designator_prefix = Some("SW?".into());
+    lib.components.push(comp);
+
+    let bytes = lib.to_bytes().unwrap();
+    let cf = CompoundFile::open(bytes.clone()).unwrap();
+    assert!(cf.is_storage("HX 5.2X5.2X2.0H SWITCH TACTILE"));
+    assert!(!cf.is_storage("HX 5.2X5.2X2.0H SWITCH TACTILE "));
+
+    let roundtrip = sch::Library::from_bytes(bytes).unwrap();
+    assert_eq!(roundtrip.components.len(), 1);
+    assert_eq!(roundtrip.components[0].name, long_name);
+}
+
+#[test]
+fn sch_reader_recovers_legacy_trailing_space_storage_key() {
+    let long_name = "HX 5.2X5.2X2.0H SWITCH TACTILE SPST-NO 0.05A 12V";
+    let mut lib = sch::Library::default();
+    let mut comp = sch::Component::new(long_name);
+    comp.lib_reference = Some(long_name.into());
+    comp.designator_prefix = Some("SW?".into());
+    lib.components.push(comp);
+
+    let mut cf = CompoundFile::open(lib.to_bytes().unwrap()).unwrap();
+    let data = cf.read_stream("HX 5.2X5.2X2.0H SWITCH TACTILE/Data").unwrap();
+    cf.remove_storage_all("HX 5.2X5.2X2.0H SWITCH TACTILE").unwrap();
+    cf.create_storage("HX 5.2X5.2X2.0H SWITCH TACTILE ").unwrap();
+    cf.write_stream("HX 5.2X5.2X2.0H SWITCH TACTILE /Data", &data).unwrap();
+    let broken_bytes = cf.into_bytes().unwrap();
+
+    let recovered = sch::Library::from_bytes(broken_bytes).unwrap();
+    assert_eq!(recovered.components.len(), 1);
+    assert_eq!(recovered.components[0].name, long_name);
+
+    let rewritten = CompoundFile::open(recovered.to_bytes().unwrap()).unwrap();
+    assert!(rewritten.is_storage("HX 5.2X5.2X2.0H SWITCH TACTILE"));
+    assert!(!rewritten.is_storage("HX 5.2X5.2X2.0H SWITCH TACTILE "));
 }

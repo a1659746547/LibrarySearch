@@ -101,7 +101,8 @@ impl Library {
 fn section_key_from_name(name: &str) -> String {
     // OLE compound files and Altium itself reject several characters in
     // storage stream names. Replace any of `/ \ : ! * ? " < > |` with `_`
-    // before truncating to the 31-char OLE limit.
+    // before truncating to the 31-char OLE limit, and trim trailing whitespace
+    // because SectionKeys parameter parsing trims trailing spaces on values.
     let sanitized: String = name
         .chars()
         .map(|c| match c {
@@ -109,10 +110,16 @@ fn section_key_from_name(name: &str) -> String {
             _ => c,
         })
         .collect();
-    if sanitized.len() > 31 {
+    let truncated: String = if sanitized.chars().count() > 31 {
         sanitized.chars().take(31).collect()
     } else {
         sanitized
+    };
+    let trimmed = truncated.trim_end_matches([' ', '\t', '\r', '\n']);
+    if trimmed.is_empty() {
+        "Component".to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 

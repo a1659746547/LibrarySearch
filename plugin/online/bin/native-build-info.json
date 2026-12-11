@@ -241,11 +241,11 @@
                     },
                     {
                         "Path":  "converter/dependencies/altiumrs-2b45c1f91278680255d1f8dac067b95e0917f143/crates/altium/src/sch/reader.rs",
-                        "SHA256":  "3ED61C7AD40CF9EBC832CF15C5D24F3BC08C2BF27ABE379D49709D75A9D1AB4E"
+                        "SHA256":  "DB312EA2AA0E23768D5DECAD3CFF10927BE16A990D31209B65EFD2ACECBAF2B5"
                     },
                     {
                         "Path":  "converter/dependencies/altiumrs-2b45c1f91278680255d1f8dac067b95e0917f143/crates/altium/src/sch/writer.rs",
-                        "SHA256":  "CEC396951B2C6FA2BFBB9958C0AF484AFE95867101BA192008C0F063CD2C06A6"
+                        "SHA256":  "57EAF57C1750BFA95CDFDC149C0401B2B7882A66124208607A77E934522B8078"
                     },
                     {
                         "Path":  "converter/dependencies/altiumrs-2b45c1f91278680255d1f8dac067b95e0917f143/crates/altium/tests/bom_roundtrip.rs",
@@ -489,7 +489,7 @@
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/tests/section_keys.rs",
-                        "SHA256":  "40C5BCF34A760C913FB3996680069B32B7634334FCB0EA4F9AFA043D08817D54"
+                        "SHA256":  "C83B8131E45C59D1DE43C8CB147E7659F5CE660F0574BE35C1EEF542CFE264C2"
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/tests/slot_pipeline.rs",
@@ -507,11 +507,11 @@
     "Binaries":  [
                      {
                          "Path":  "easyeda2altium.exe",
-                         "SHA256":  "4BCB881FABDFD331D2E96EFC914768791E43992137908C9BE2FAD4AB3AADE29B"
+                         "SHA256":  "28CFF66F71F425E95B510DA0209F399A1E8E8A6296CA035A00D61F2C1FCBC151"
                      },
                      {
                          "Path":  "footprint-repair.exe",
-                         "SHA256":  "ADFA080B9AAAEA208E74063B90C743E8D6DF173DF28339226B855749B97D5E60"
+                         "SHA256":  "961418C49F0A8927505F5D3ECD197F39F1CA9410226973D7BC96784F5FD45DB5"
                      }
                  ]
 }

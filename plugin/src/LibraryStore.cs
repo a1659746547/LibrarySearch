@@ -37,7 +37,7 @@ namespace LibrarySearch.Serialization {
 
 namespace LibrarySearch {
  public static class ReleaseInfo {
-  public const string Version="1.1.8";
+  public const string Version="1.1.9";
   public const string RuntimeFolder=Version+"-pcb3";
   public const string Title="LibrarySearch";
   public const string Acquisition="source-pin-width-slot-path-9-clean-3d";
