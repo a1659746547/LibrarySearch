@@ -13,8 +13,8 @@ Altium Designer 开源元件库插件：在设计界面内搜索在线元件与�
 
 <br/>
 
-<a href="docs/images/librarysearch.png">
-  <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch 元件搜索面板" width="380">
+<a href="docs/images/showcase.png">
+  <img src="docs/images/showcase.png" alt="LibrarySearch in Altium Designer" width="100%">
 </a>
 
 </div>

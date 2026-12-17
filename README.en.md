@@ -13,8 +13,8 @@ An open-source component library plugin for Altium Designer. Search online compo
 
 <br/>
 
-<a href="docs/images/librarysearch.png">
-  <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch panel" width="380">
+<a href="docs/images/showcase.png">
+  <img src="docs/images/showcase.png" alt="LibrarySearch in Altium Designer" width="100%">
 </a>
 
 </div>
