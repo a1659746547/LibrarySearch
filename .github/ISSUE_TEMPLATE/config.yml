@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 🌐 官网下载与说明
+  - name: 官网下载与说明
     url: https://ad.kn21.xyz/download.html
     about: 下载最新版安装包或查看完整更新记录
-  - name: ❤️ 赞助开发
+  - name: 赞助开发
     url: https://ad.kn21.xyz/sponsor.html
     about: 支持 LibrarySearch 的持续维护与多版本适配

@@ -1,133 +1,82 @@
-<div align="center">
+# LibrarySearch
 
-<a href="https://ad.kn21.xyz/">
-  <img src="docs/images/banner.svg" alt="LibrarySearch Banner" width="100%">
-</a>
+[![Release](https://img.shields.io/github/v/release/a1659746547/LibrarySearch?style=flat-square&label=release)](https://github.com/a1659746547/LibrarySearch/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/a1659746547/LibrarySearch/total?style=flat-square&label=downloads)](https://github.com/a1659746547/LibrarySearch/releases)
+[![Altium Designer](https://img.shields.io/badge/Altium%20Designer-18--26-4c566a?style=flat-square)](#supported-versions)
+[![License](https://img.shields.io/github/license/a1659746547/LibrarySearch?style=flat-square)](LICENSE)
 
-<br/>
+An open-source component library plugin for Altium Designer. Search online components and local libraries inside AD, fetch schematic symbols, PCB footprints, and 3D STEP models, and place them into the active design.
 
-<p>
-  <a href="README.md">简体中文</a> · <strong>English</strong>
-</p>
-
-<p>
-  <a href="https://github.com/a1659746547/LibrarySearch/releases/latest">
-    <img src="https://img.shields.io/github/v/release/a1659746547/LibrarySearch?style=flat-square&logo=github&color=2563EB&label=Release" alt="Latest Release">
-  </a>
-  <a href="https://github.com/a1659746547/LibrarySearch/releases">
-    <img src="https://img.shields.io/github/downloads/a1659746547/LibrarySearch/total?style=flat-square&color=10B981&label=Downloads" alt="Total Downloads">
-  </a>
-  <a href="#compatibility">
-    <img src="https://img.shields.io/badge/Altium%20Designer-18%20~%2026-0EA5E9?style=flat-square" alt="Altium Designer 18-26">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/a1659746547/LibrarySearch?style=flat-square&color=64748B" alt="MIT License">
-  </a>
-  <a href="https://ad.kn21.xyz/download.html">
-    <img src="https://img.shields.io/badge/Website-ad.kn21.xyz-0F172A?style=flat-square&logo=googlechrome&logoColor=white" alt="Website">
-  </a>
-</p>
-
-<p>
-  <strong><a href="https://github.com/a1659746547/LibrarySearch/releases/latest">⬇️ Download Latest</a></strong>
-  &nbsp;·&nbsp;
-  <a href="https://ad.kn21.xyz/download.html">🌐 Website</a>
-  &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">📋 Changelog</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/a1659746547/LibrarySearch/issues">🐛 Issues</a>
-  &nbsp;·&nbsp;
-  <a href="https://ad.kn21.xyz/sponsor.html">❤️ Sponsor</a>
-</p>
-
-</div>
+[Download](https://github.com/a1659746547/LibrarySearch/releases/latest) · [Website](https://ad.kn21.xyz/download.html) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/a1659746547/LibrarySearch/issues) · [Sponsor](https://ad.kn21.xyz/sponsor.html) · [简体中文](README.md)
 
 ---
 
-## ✨ Overview & Key Features
-
-**LibrarySearch** is an open-source component library plugin for **Altium Designer**. Search online parts and local libraries directly inside Altium Designer, fetch schematic symbols, PCB footprints, and 3D STEP models, and place them straight into your design.
+## Overview
 
 <table>
   <tr>
-    <td width="340" align="center" valign="middle">
+    <td width="330" align="center" valign="middle">
       <a href="docs/images/librarysearch.png">
-        <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch Panel" width="310">
+        <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch panel" width="300">
       </a>
-      <br/>
-      <sub>Click to view full size</sub>
     </td>
     <td valign="top">
-      <h3>🔍 Online Component Search & One-Click Placement</h3>
-      <p>Search by <strong>MPN, manufacturer, or LCSC C-code</strong> to fetch and place schematic symbols, PCB footprints, and embedded 3D models directly inside AD.</p>
-      <h3>🧊 Watermark-Free 3D STEP Models & Auto-Alignment</h3>
-      <p>Native Rust geometry engine automatically strips EasyEDA / LCEDA watermark geometry from STEP models while calibrating rotated <strong>Z-axis board elevation</strong> and <strong>XY footprint alignment</strong>.</p>
-      <h3>⚡ Fast Local Library Indexing & Low-Latency Placement</h3>
-      <p>Indexes local <code>.SchLib</code>, <code>.PcbLib</code>, and <code>.IntLib</code> files with automatic GBK encoding recovery; zero-decompress 3D model passthrough keeps unified library merges fast.</p>
-      <h3>🗂️ Managed Unified & Project Libraries</h3>
-      <p>Reuses verified downloads, fetches 3D models on demand, and maintains isolated per-project library copies without overwriting external manual edits.</p>
+      <p><strong>Online Library</strong><br/>Search by MPN, manufacturer, or LCSC C-code to fetch and place schematic symbols, PCB footprints, and 3D STEP models.</p>
+      <p><strong>3D Model Cleanup & Alignment</strong><br/>Strips EasyEDA / LCEDA watermark geometry from STEP models and aligns rotated Z elevation and XY placement to the footprint.</p>
+      <p><strong>Local Libraries</strong><br/>Indexes local <code>.SchLib</code>, <code>.PcbLib</code>, and <code>.IntLib</code> files with GBK description recovery.</p>
+      <p><strong>Downloaded & Project Libraries</strong><br/>Reuses cached parts, fetches 3D models on demand, and keeps managed project libraries separate from manually edited files.</p>
     </td>
   </tr>
 </table>
 
----
+## Installation
 
-## 🚀 Quick Start
-
-1. **Download**: Grab the latest `LibrarySearch-x.y.z.zip` from [GitHub Releases](https://github.com/a1659746547/LibrarySearch/releases/latest) (or the [official website](https://ad.kn21.xyz/download.html)) and **extract all files**.
-2. **Install**: Save your projects, close all Altium Designer windows, run **`Install.cmd`**, and select your target AD version(s).
-3. **Use**: Reopen Altium Designer and open **`Panels → LibrarySearch`** to search and place components.
+1. Download `LibrarySearch-x.y.z.zip` from [GitHub Releases](https://github.com/a1659746547/LibrarySearch/releases/latest) and extract all files.
+2. Save your projects, close all Altium Designer windows, run **`Install.cmd`**, and select your AD version(s).
+3. Reopen Altium Designer and open **`Panels → LibrarySearch`**.
 
 > [!IMPORTANT]
-> Always verify symbol pinouts, footprint pads, and 3D model orientation against the component datasheet before manufacturing.
+> Always verify symbol pinouts, footprint pads, and 3D model orientation against the datasheet before fabrication.
 
----
+## Supported Versions
 
-## 🧩 Compatibility
+Windows x64, no developer SDK required:
 
-One unified installer supports the following Windows x64 versions of Altium Designer (no developer SDK required):
-
-| Altium Designer Version | Runtime | Status |
-| :--- | :--- | :---: |
-| **AD 18 / 19 / 20 / 21** | .NET Framework 4.8+ | ✅ Supported |
-| **AD 22 / 23 / 24** | .NET Framework 4.8+ | ✅ Supported |
-| **AD 25** | .NET 6 Windows (bundled with AD) | ✅ Supported |
-| **AD 26.0 – 26.11** | .NET 8 Windows (bundled with AD) | ✅ Supported |
-| **AD 26.12+ (incl. Agile)** | .NET 10 Windows (bundled with AD) | ✅ Supported |
-
-> [!NOTE]
-> The native Rust converter requires the **Microsoft Visual C++ x64 Redistributable**.
-
----
-
-## 🏗️ Source Structure & Building
-
-| Directory | Description |
+| Altium Designer | Runtime |
 | :--- | :--- |
-| `plugin/src` | Core C# search, cache, UI panel, settings, download & update logic |
-| `plugin/host-source` | Host adapters targeting AD 18–26 runtimes |
-| `converter/easyeda2altium-*` | Rust converter, 3D logo stripping/alignment, slot repair & local index |
-| `converter/dependencies/altiumrs-*` | Vendored & patched Altium `.SchLib` / `.PcbLib` reader/writer crate |
-| `tools` | Multi-version matrix build, packaging & verification scripts |
-| `plugin/tests` | Regression test suite for panel, search, cache & installer compatibility |
-| `compatibility` | Assembly baselines and interface verification metadata |
+| AD 18 / 19 / 20 / 21 / 22 / 23 / 24 | .NET Framework 4.8+ |
+| AD 25 | .NET 6 Windows (bundled with AD) |
+| AD 26.0 – 26.11 | .NET 8 Windows (bundled with AD) |
+| AD 26.12+ (incl. Agile) | .NET 10 Windows (bundled with AD) |
 
-See [BUILDING.md](BUILDING.md) for build instructions and [CHANGELOG.md](CHANGELOG.md) for full release history.
+The native Rust converter requires the Microsoft Visual C++ x64 Redistributable.
 
----
+## Repository Layout
 
-## 🙏 Acknowledgments & Disclaimer
+| Directory | Contents |
+| :--- | :--- |
+| `plugin/src` | Search, cache, panel UI, settings, download, and update logic |
+| `plugin/host-source` | Host adapters for AD 18–26 runtimes |
+| `converter/easyeda2altium-*` | Rust converter, 3D cleanup/alignment, slot repair, and local index |
+| `converter/dependencies/altiumrs-*` | Vendored Altium file reader/writer crate |
+| `tools` | Build, packaging, and verification scripts |
+| `plugin/tests` | Regression tests for UI, search, cache, and installer |
+| `compatibility` | Assembly baselines and interface verification |
 
-Online component data is fetched on demand from JLCEDA / EasyEDA. This repository does not bundle supplier component databases, user projects, private caches, or the Altium SDK. LibrarySearch is an independent open-source project and is not affiliated with Altium or JLCEDA / EasyEDA.
+See [BUILDING.md](BUILDING.md) to build from source and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
-Special thanks to:
+## Data & Credits
 
-- [korbin/easyeda2altium](https://github.com/korbin/easyeda2altium) — Foundation for EasyEDA parsing and Altium symbol/footprint conversion
-- [korbin/altiumrs](https://github.com/korbin/altiumrs) — Altium binary file I/O foundation (preserving [issus/altiumrs](https://github.com/issus/altiumrs) upstream metadata)
-- [uPesy/easyeda2kicad.py](https://github.com/uPesy/easyeda2kicad.py) — Reference for EasyEDA shape and pin formats
+Online components are fetched on demand from JLCEDA / EasyEDA. This repository does not include supplier databases, user projects, private caches, or the Altium SDK. LibrarySearch is not affiliated with Altium or JLCEDA / EasyEDA.
+
+Built on and informed by:
+
+- [korbin/easyeda2altium](https://github.com/korbin/easyeda2altium)
+- [korbin/altiumrs](https://github.com/korbin/altiumrs) (with upstream metadata from [issus/altiumrs](https://github.com/issus/altiumrs))
+- [uPesy/easyeda2kicad.py](https://github.com/uPesy/easyeda2kicad.py)
 
 See [SOURCE_ORIGINS.md](SOURCE_ORIGINS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
 
-## 📄 License
+## License
 
-Original LibrarySearch code is licensed under the [MIT License](LICENSE). Third-party code and compatibility baselines retain their respective licenses.
+Original code is licensed under [MIT](LICENSE). Third-party code and compatibility baselines retain their own licenses.
