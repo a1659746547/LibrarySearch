@@ -50,12 +50,12 @@
 
 <table>
   <tr>
-    <td width="330" align="center" valign="top">
+    <td width="340" align="center" valign="middle">
       <a href="docs/images/librarysearch.png">
-        <img src="docs/images/librarysearch.png" alt="LibrarySearch 元件搜索面板" width="300">
+        <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch 元件搜索面板" width="310">
       </a>
       <br/>
-      <sub>点击图片查看原图</sub>
+      <sub>点击查看完整原图</sub>
     </td>
     <td valign="top">
       <h3>🔍 在线库实时搜索与一键放置</h3>

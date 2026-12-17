@@ -50,9 +50,9 @@
 
 <table>
   <tr>
-    <td width="330" align="center" valign="top">
+    <td width="340" align="center" valign="middle">
       <a href="docs/images/librarysearch.png">
-        <img src="docs/images/librarysearch.png" alt="LibrarySearch Panel" width="300">
+        <img src="docs/images/librarysearch-preview.png" alt="LibrarySearch Panel" width="310">
       </a>
       <br/>
       <sub>Click to view full size</sub>
