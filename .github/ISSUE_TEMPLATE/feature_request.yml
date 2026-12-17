@@ -1,0 +1,20 @@
+name: ✨ 功能建议 (Feature Request)
+description: 提出新功能想法、体验改进或新版本适配需求
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 需求背景与期望功能
+      placeholder: 描述你希望新增或改进的功能，以及它在日常画图中的使用场景
+    validations:
+      required: true
+  - type: input
+    id: ad_version
+    attributes:
+      label: 当前使用的 Altium Designer 版本（可选）
+      placeholder: 例如：AD 26.7.1
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明或参考截图（可选）

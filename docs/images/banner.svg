@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="LibrarySearch - Open-source component library plugin for Altium Designer">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B111B"/>
+      <stop offset="52%" stop-color="#111927"/>
+      <stop offset="100%" stop-color="#0D1520"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="22%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#2F81F7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2F81F7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="84%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="1" stroke-opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <!-- Base card -->
+  <rect x="2" y="2" width="1196" height="296" rx="20" fill="url(#bg)" stroke="#243247" stroke-width="2"/>
+  <rect x="2" y="2" width="1196" height="296" rx="20" fill="url(#grid)"/>
+  <rect x="2" y="2" width="1196" height="296" rx="20" fill="url(#glow1)"/>
+  <rect x="2" y="2" width="1196" height="296" rx="20" fill="url(#glow2)"/>
+
+  <!-- Subtle PCB traces (left) -->
+  <g stroke="#2563EB" stroke-opacity="0.28" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 76 H 96 L 120 100 H 158"/>
+    <path d="M 32 108 H 82 L 106 132 H 158"/>
+    <path d="M 32 224 H 92 L 118 198 H 158"/>
+    <circle cx="32" cy="76" r="4" fill="#0B111B" stroke="#38BDF8" stroke-opacity="0.55"/>
+    <circle cx="32" cy="108" r="4" fill="#0B111B" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <circle cx="32" cy="224" r="4" fill="#0B111B" stroke="#34D399" stroke-opacity="0.45"/>
+  </g>
+
+  <!-- Subtle PCB traces (right) -->
+  <g stroke="#10B981" stroke-opacity="0.26" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 1168 68 H 1084 L 1052 100 H 982"/>
+    <path d="M 1168 104 H 1106 L 1072 138 H 1004"/>
+    <path d="M 1168 206 H 1094 L 1060 172 H 988"/>
+    <path d="M 1168 238 H 1068 L 1036 206 H 962"/>
+    <circle cx="1168" cy="68" r="4" fill="#0B111B" stroke="#34D399" stroke-opacity="0.55"/>
+    <circle cx="1168" cy="104" r="4" fill="#0B111B" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <circle cx="1168" cy="206" r="4" fill="#0B111B" stroke="#34D399" stroke-opacity="0.5"/>
+    <circle cx="1168" cy="238" r="4" fill="#0B111B" stroke="#38BDF8" stroke-opacity="0.4"/>
+  </g>
+
+  <!-- Decorative SMD footprint pads (top-right) -->
+  <g opacity="0.22">
+    <rect x="938" y="54" width="22" height="10" rx="2" fill="#38BDF8"/>
+    <rect x="938" y="72" width="22" height="10" rx="2" fill="#38BDF8"/>
+    <rect x="938" y="90" width="22" height="10" rx="2" fill="#38BDF8"/>
+    <rect x="1010" y="54" width="22" height="10" rx="2" fill="#34D399"/>
+    <rect x="1010" y="72" width="22" height="10" rx="2" fill="#34D399"/>
+    <rect x="1010" y="90" width="22" height="10" rx="2" fill="#34D399"/>
+    <rect x="965" y="48" width="40" height="58" rx="4" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+    <circle cx="974" cy="57" r="2.5" fill="#F59E0B"/>
+  </g>
+
+  <!-- Logo icon container -->
+  <g transform="translate(158, 76)">
+    <rect x="0" y="0" width="148" height="148" rx="28" fill="url(#iconBg)" stroke="#334155" stroke-width="2"/>
+    <!-- IC chip pins -->
+    <g stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round">
+      <line x1="46" y1="26" x2="46" y2="38"/>
+      <line x1="64" y1="26" x2="64" y2="38"/>
+      <line x1="82" y1="26" x2="82" y2="38"/>
+      <line x1="46" y1="106" x2="46" y2="118"/>
+      <line x1="64" y1="106" x2="64" y2="118"/>
+      <line x1="82" y1="106" x2="82" y2="118"/>
+      <line x1="22" y1="54" x2="34" y2="54"/>
+      <line x1="22" y1="72" x2="34" y2="72"/>
+      <line x1="22" y1="90" x2="34" y2="90"/>
+      <line x1="94" y1="54" x2="106" y2="54"/>
+      <line x1="94" y1="72" x2="106" y2="72"/>
+    </g>
+    <!-- IC body -->
+    <rect x="34" y="38" width="60" height="68" rx="10" fill="#0F172A" stroke="url(#accent)" stroke-width="3"/>
+    <circle cx="46" cy="50" r="3.5" fill="#34D399"/>
+    <!-- Magnifier overlay -->
+    <circle cx="94" cy="94" r="22" fill="#0B111B" stroke="#38BDF8" stroke-width="4.5"/>
+    <circle cx="94" cy="94" r="12" fill="none" stroke="#34D399" stroke-width="2" stroke-opacity="0.7"/>
+    <line x1="110" y1="110" x2="124" y2="124" stroke="#38BDF8" stroke-width="6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Title & Subtitle -->
+  <g transform="translate(342, 92)">
+    <text x="0" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="56" font-weight="800" letter-spacing="-0.8" fill="#F8FAFC">
+      Library<tspan fill="url(#accent)">Search</tspan>
+    </text>
+    <text x="2" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="500" fill="#CBD5E1">
+      Altium Designer 开源元件库插件 · 在线搜库 · 本地索引 · 3D 模型一键放置
+    </text>
+
+    <!-- Feature pills -->
+    <g transform="translate(0, 112)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="600">
+      <rect x="0" y="0" width="108" height="30" rx="15" fill="#172554" stroke="#3B82F6" stroke-opacity="0.5"/>
+      <text x="54" y="20" text-anchor="middle" fill="#93C5FD">AD 18 – 26</text>
+
+      <rect x="120" y="0" width="146" height="30" rx="15" fill="#064E3B" stroke="#10B981" stroke-opacity="0.5"/>
+      <text x="193" y="20" text-anchor="middle" fill="#6EE7B7">3D 去水印 &amp; 对齐</text>
+
+      <rect x="278" y="0" width="132" height="30" rx="15" fill="#1E293B" stroke="#64748B" stroke-opacity="0.5"/>
+      <text x="344" y="20" text-anchor="middle" fill="#E2E8F0">Rust 原生转换</text>
+
+      <rect x="422" y="0" width="118" height="30" rx="15" fill="#1E293B" stroke="#64748B" stroke-opacity="0.5"/>
+      <text x="481" y="20" text-anchor="middle" fill="#E2E8F0">MIT 开源免费</text>
+    </g>
+  </g>
+</svg>
