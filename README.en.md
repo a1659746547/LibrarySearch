@@ -7,7 +7,7 @@ An open-source component library plugin for Altium Designer. Search online compo
 [![Release](https://img.shields.io/github/v/release/a1659746547/LibrarySearch?style=flat-square&label=release&color=2563eb)](https://github.com/a1659746547/LibrarySearch/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/a1659746547/LibrarySearch/total?style=flat-square&label=downloads&color=16a34a)](https://github.com/a1659746547/LibrarySearch/releases)
 [![Altium Designer](https://img.shields.io/badge/Altium%20Designer-18--26-475569?style=flat-square)](#supported-versions)
-[![License](https://img.shields.io/github/license/a1659746547/LibrarySearch?style=flat-square&color=64748b)](LICENSE)
+[![License](https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square)](LICENSE)
 
 [**Download**](https://github.com/a1659746547/LibrarySearch/releases/latest) · [Website](https://ad.kn21.xyz/download.html) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/a1659746547/LibrarySearch/issues) · [Sponsor](https://ad.kn21.xyz/sponsor.html) · [简体中文](README.md)
 
@@ -75,4 +75,4 @@ Built on and informed by [korbin/easyeda2altium](https://github.com/korbin/easye
 
 ## License
 
-Original code is licensed under [MIT](LICENSE). Third-party code and compatibility baselines retain their own licenses.
+Original code is licensed under [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Third-party code and compatibility baselines retain their own licenses.

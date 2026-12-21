@@ -7,7 +7,7 @@ Altium Designer 开源元件库插件：在设计界面内搜索在线元件与�
 [![Release](https://img.shields.io/github/v/release/a1659746547/LibrarySearch?style=flat-square&label=release&color=2563eb)](https://github.com/a1659746547/LibrarySearch/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/a1659746547/LibrarySearch/total?style=flat-square&label=downloads&color=16a34a)](https://github.com/a1659746547/LibrarySearch/releases)
 [![Altium Designer](https://img.shields.io/badge/Altium%20Designer-18--26-475569?style=flat-square)](#支持版本)
-[![License](https://img.shields.io/github/license/a1659746547/LibrarySearch?style=flat-square&color=64748b)](LICENSE)
+[![License](https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square)](LICENSE)
 
 [**下载最新版**](https://github.com/a1659746547/LibrarySearch/releases/latest) · [官网](https://ad.kn21.xyz/download.html) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/a1659746547/LibrarySearch/issues) · [赞助开发](https://ad.kn21.xyz/sponsor.html) · [English](README.en.md)
 
@@ -75,4 +75,4 @@ Altium Designer 开源元件库插件：在设计界面内搜索在线元件与�
 
 ## 开源许可
 
-原创代码采用 [MIT](LICENSE) 许可，第三方代码及兼容性基线保留各自许可证。
+原创代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 许可，第三方代码及兼容性基线保留各自许可证。
