@@ -58,9 +58,13 @@ namespace LibrarySearch {
    return query;
   }
   static string Text(Dictionary<string,object> row,params string[] keys){
+   if(row==null)return "";
    foreach(string key in keys){object value;if(row.TryGetValue(key,out value)&&value!=null){string text=Convert.ToString(value).Trim();if(text.Length>0)return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(text,"<[^>]*>","")),@"[\r\n\t]+"," ");}}
    return "";
   }
+  static string FirstNonEmpty(params string[] values){foreach(string value in values){if(!string.IsNullOrEmpty(value))return value;}return "";}
+  static Dictionary<string,object> Dict(Dictionary<string,object> row,string key){object value;return row!=null&&row.TryGetValue(key,out value)?value as Dictionary<string,object>:null;}
+  static bool IsTruthy(Dictionary<string,object> row,string key){object value;if(row==null||!row.TryGetValue(key,out value)||value==null)return false;if(value is bool)return (bool)value;string text=Convert.ToString(value).Trim();return text.Length>0&&!text.Equals("false",StringComparison.OrdinalIgnoreCase)&&text!="0";}
   public static ModelSearchPage Parse(string json,int page){return Parse(json,page,PageSize);}
   public static ModelSearchPage Parse(string json,int page,int pageSize){
    var root=new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=128}.DeserializeObject(json) as Dictionary<string,object>;
@@ -79,6 +83,76 @@ namespace LibrarySearch {
    int total;if(!result.TryGetValue("total",out raw)||!int.TryParse(Convert.ToString(raw),out total)||total<0)throw new IOException("型号搜索结果缺少总数，请稍后重试。");
    return new ModelSearchPage{Items=items.Take(pageSize).ToArray(),Total=total,Page=page,PageSize=pageSize};
   }
+  public static ModelSearchPage ParseDevices(string json,int page){return ParseDevices(json,page,PageSize);}
+  public static ModelSearchPage ParseDevices(string json,int page,int pageSize){
+   var root=new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=128}.DeserializeObject(json) as Dictionary<string,object>;
+   if(root==null||!IsTruthy(root,"success"))return new ModelSearchPage{Items=new ModelCandidate[0],Total=0,Page=page,PageSize=pageSize};
+   var result=Dict(root,"result");var lists=Dict(result,"lists");object rawList;
+   if(lists==null||!lists.TryGetValue("lcsc",out rawList)||!(rawList is object[]))return new ModelSearchPage{Items=new ModelCandidate[0],Total=0,Page=page,PageSize=pageSize};
+   var items=new List<ModelCandidate>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   foreach(var entry in (object[])rawList){
+    var row=entry as Dictionary<string,object>;if(row==null)continue;
+    var attrs=Dict(row,"attributes");
+    string code=FirstNonEmpty(Text(row,"product_code"),Text(attrs,"Supplier Part")).ToUpperInvariant();
+    if(!IsCode(code)||!seen.Add(code))continue;
+    var footprint=Dict(row,"footprint");
+    bool hasLib=Dict(row,"symbol")!=null||footprint!=null||Text(attrs,"Symbol","Footprint").Length>0;
+    items.Add(new ModelCandidate{
+     Code=code,
+     Model=FirstNonEmpty(Text(attrs,"Manufacturer Part"),Text(row,"display_title","title")),
+     Manufacturer=Text(attrs,"Manufacturer"),
+     Package=FirstNonEmpty(Text(footprint,"display_title","title"),Text(attrs,"Supplier Footprint")),
+     Description=FirstNonEmpty(Text(row,"description"),Text(attrs,"LCSC Part Name")),
+     HasLibrary=hasLib
+    });
+   }
+   int total=items.Count;var facets=Dict(result,"facets");object rawTotal;int parsedTotal;
+   if(facets!=null&&facets.TryGetValue("lcsc",out rawTotal)&&int.TryParse(Convert.ToString(rawTotal),out parsedTotal)&&parsedTotal>=0)total=Math.Max(parsedTotal,items.Count);
+   return new ModelSearchPage{Items=items.Take(pageSize).ToArray(),Total=total,Page=page,PageSize=pageSize};
+  }
+  public static ModelSearchPage ParseDirectComponent(string json,string requestedCode,int page){return ParseDirectComponent(json,requestedCode,page,PageSize);}
+  public static ModelSearchPage ParseDirectComponent(string json,string requestedCode,int page,int pageSize){
+   var root=new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=128}.DeserializeObject(json) as Dictionary<string,object>;
+   if(root==null||!IsTruthy(root,"success"))return new ModelSearchPage{Items=new ModelCandidate[0],Total=0,Page=page,PageSize=pageSize};
+   var result=Dict(root,"result");if(result==null)return new ModelSearchPage{Items=new ModelCandidate[0],Total=0,Page=page,PageSize=pageSize};
+   var szlcsc=Dict(result,"szlcsc");
+   var dataStr=Dict(result,"dataStr");var head=Dict(dataStr,"head");var cpara=Dict(head,"c_para");
+   var pkgDetail=Dict(result,"packageDetail");
+   string code=FirstNonEmpty(Text(szlcsc,"number"),Text(cpara,"Supplier Part"),(requestedCode??"").Trim()).ToUpperInvariant();
+   if(!IsCode(code))return new ModelSearchPage{Items=new ModelCandidate[0],Total=0,Page=page,PageSize=pageSize};
+   bool hasLib=Text(result,"uuid").Length>0||dataStr!=null;
+   var item=new ModelCandidate{
+    Code=code,
+    Model=FirstNonEmpty(Text(cpara,"Manufacturer Part"),Text(result,"title"),Text(cpara,"name")),
+    Manufacturer=Text(cpara,"Manufacturer"),
+    Package=FirstNonEmpty(Text(pkgDetail,"title"),Text(cpara,"package")),
+    Description=Text(result,"description"),
+    HasLibrary=hasLib
+   };
+   return new ModelSearchPage{Items=new[]{item},Total=1,Page=page,PageSize=pageSize};
+  }
+  static string ReadResponseBody(HttpWebRequest request,CancellationToken cancellation){
+   using(cancellation.Register(request.Abort))using(var response=(HttpWebResponse)request.GetResponse())using(var stream=response.GetResponseStream())using(var reader=new StreamReader(stream,Encoding.UTF8)){
+    var buffer=new char[8192];var body=new StringBuilder();int count;
+    while((count=reader.Read(buffer,0,buffer.Length))>0){cancellation.ThrowIfCancellationRequested();if(body.Length+count>8*1024*1024)throw new IOException("型号搜索响应过大，请缩小关键词范围。");body.Append(buffer,0,count);}
+    cancellation.ThrowIfCancellationRequested();return body.ToString();
+   }
+  }
+  static ModelSearchPage SearchDevices(string keyword,int page,CancellationToken cancellation,int pageSize){
+   var request=(HttpWebRequest)WebRequest.Create("https://pro.lceda.cn/api/v2/devices/search");
+   request.Method="POST";request.ContentType="application/x-www-form-urlencoded";
+   request.UserAgent="Mozilla/5.0 LibrarySearch/"+ReleaseInfo.Version;request.Accept="application/json";request.Timeout=15000;request.ReadWriteTimeout=15000;request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+   byte[] payload=Encoding.UTF8.GetBytes("wd="+Uri.EscapeDataString(keyword)+"&page="+page+"&pageSize="+pageSize+"&path=all&uid=0819f05c4eef4c71ace90d822a990e87");
+   request.ContentLength=payload.Length;
+   using(cancellation.Register(request.Abort))using(var reqStream=request.GetRequestStream()){reqStream.Write(payload,0,payload.Length);}
+   return ParseDevices(ReadResponseBody(request,cancellation),page,pageSize);
+  }
+  static ModelSearchPage SearchDirectComponent(string code,CancellationToken cancellation,int pageSize){
+   string normalized=code.Trim().ToUpperInvariant();
+   var request=(HttpWebRequest)WebRequest.Create("https://lceda.cn/api/products/"+Uri.EscapeDataString(normalized)+"/components?version=6.4.19.5");
+   request.Method="GET";request.UserAgent="Mozilla/5.0 LibrarySearch/"+ReleaseInfo.Version;request.Accept="application/json";request.Timeout=15000;request.ReadWriteTimeout=15000;request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+   return ParseDirectComponent(ReadResponseBody(request,cancellation),normalized,1,pageSize);
+  }
   public static ModelSearchPage Search(string keyword,int page,CancellationToken cancellation){return Search(keyword,page,cancellation,PageSize);}
   public static ModelSearchPage Search(string keyword,int page,CancellationToken cancellation,int pageSize){
    if(pageSize<10||pageSize>50)throw new ArgumentOutOfRangeException("pageSize");
@@ -87,13 +161,22 @@ namespace LibrarySearch {
    ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
    var request=(HttpWebRequest)WebRequest.Create("https://pro.lceda.cn/api/eda/product/search?keyword="+Uri.EscapeDataString(keyword)+"&type=3&currPage="+page+"&pageSize="+pageSize);
    request.Method="GET";request.UserAgent="Mozilla/5.0 LibrarySearch/"+ReleaseInfo.Version;request.Accept="application/json";request.Timeout=25000;request.ReadWriteTimeout=25000;request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+   ModelSearchPage primary;
    try{
-    using(cancellation.Register(request.Abort))using(var response=(HttpWebResponse)request.GetResponse())using(var stream=response.GetResponseStream())using(var reader=new StreamReader(stream,Encoding.UTF8)){
-     var buffer=new char[8192];var body=new StringBuilder();int count;
-     while((count=reader.Read(buffer,0,buffer.Length))>0){cancellation.ThrowIfCancellationRequested();if(body.Length+count>8*1024*1024)throw new IOException("型号搜索响应过大，请缩小关键词范围。");body.Append(buffer,0,count);}
-     cancellation.ThrowIfCancellationRequested();return Parse(body.ToString(),page,pageSize);
-    }
+    primary=Parse(ReadResponseBody(request,cancellation),page,pageSize);
    }catch(WebException error){cancellation.ThrowIfCancellationRequested();throw new IOException("搜索连接超时，请检查网络后重试。",error);}
+   if(primary.Total>0&&primary.Items.Length>0)return primary;
+   try{
+    var fallback=SearchDevices(keyword,page,cancellation,pageSize);
+    if(fallback.Items.Length>0)return fallback;
+   }catch(OperationCanceledException){throw;}catch{}
+   if(page==1&&IsCode(keyword)){
+    try{
+     var direct=SearchDirectComponent(keyword,cancellation,pageSize);
+     if(direct.Items.Length>0)return direct;
+    }catch(OperationCanceledException){throw;}catch{}
+   }
+   return primary;
   }
  }
 }

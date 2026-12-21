@@ -26,6 +26,13 @@ class ModelSearchTests {
   Check(parsed.Items[0].HasLibrary&&!parsed.Items[1].HasLibrary,"available and unavailable source libraries");
   Reject(()=>ModelSearchClient.Parse("{\"code\":403}",1),"service failure is not empty success");Reject(()=>ModelSearchClient.Parse("{\"code\":200,\"result\":{}}",1),"schema changes are reported");
   Check(ModelSearchClient.Parse("{\"code\":200,\"result\":{\"total\":0,\"productList\":[]}}",1).Items.Length==0,"empty search");
+  string devicesJson="{\"success\":true,\"code\":0,\"result\":{\"facets\":{\"lcsc\":1},\"lists\":{\"lcsc\":[{\"product_code\":\"C1524525\",\"title\":\"pe014012\",\"description\":\"线圈电压:12V\",\"attributes\":{\"Manufacturer\":\"TE Connectivity\",\"Manufacturer Part\":\"PE014012\",\"Supplier Part\":\"C1524525\",\"Symbol\":\"sym1\",\"Footprint\":\"fp1\"},\"footprint\":{\"display_title\":\"RELAY-TH_TE-CONNECTIVITY_PE014012\"}}]}}}";
+  var devPage=ModelSearchClient.ParseDevices(devicesJson,1);
+  Check(devPage.Total==1&&devPage.Items.Length==1&&devPage.Items[0].Code=="C1524525"&&devPage.Items[0].Model=="PE014012"&&devPage.Items[0].Manufacturer=="TE Connectivity"&&devPage.Items[0].Package=="RELAY-TH_TE-CONNECTIVITY_PE014012"&&devPage.Items[0].HasLibrary,"parse JLCEDA device fallback response");
+  string directJson="{\"success\":true,\"code\":0,\"result\":{\"uuid\":\"77b7f829\",\"title\":\"PE014012\",\"description\":\"\",\"szlcsc\":{\"number\":\"C1524525\"},\"packageDetail\":{\"title\":\"RELAY-TH_TE-CONNECTIVITY_PE014012\"},\"dataStr\":{\"head\":{\"c_para\":{\"Manufacturer\":\"TE Connectivity\",\"Manufacturer Part\":\"PE014012\",\"Supplier Part\":\"C1524525\"}}}}}";
+  var dirPage=ModelSearchClient.ParseDirectComponent(directJson,"C1524525",1);
+  Check(dirPage.Total==1&&dirPage.Items.Length==1&&dirPage.Items[0].Code=="C1524525"&&dirPage.Items[0].Model=="PE014012"&&dirPage.Items[0].HasLibrary,"parse direct C-code component fallback response");
+  Check(ModelSearchClient.ParseDirectComponent("{\"success\":false,\"code\":404}","C999999999",1).Items.Length==0,"direct fallback returns empty on 404");
   var token=new CancellationToken(true);Reject(()=>ModelSearchClient.Search("TP4057",1,token),"pre-cancelled request does not run");
   if(args.Length>0){
    var real=ModelSearchClient.Parse(File.ReadAllText(Path.Combine(args[0],"tp4057.json")),1);
@@ -40,6 +47,8 @@ class ModelSearchTests {
    var more=ModelSearchClient.Search("TP4057",2,CancellationToken.None);Check(more.Items.Length>0&&!live.Items.Select(x=>x.Code).Intersect(more.Items.Select(x=>x.Code)).Any(),"actual .NET currPage pagination");
    var empty=ModelSearchClient.Search("ZZZLSNORESULT20261026XYZ",1,CancellationToken.None);Check(empty.Total==0&&empty.Items.Length==0,"actual no-result response");
    var numbered=ModelSearchClient.Search("C7473159",1,CancellationToken.None);Check(numbered.Total==1&&numbered.Items[0].Code=="C7473159","actual C number uses the same product-search endpoint");
+   var oosCode=ModelSearchClient.Search("C1524525",1,CancellationToken.None);Check(oosCode.Total>=1&&oosCode.Items.Any(x=>x.Code=="C1524525"&&x.Model=="PE014012"&&x.HasLibrary),"out-of-stock C number falls back to JLCEDA library");
+   var oosModel=ModelSearchClient.Search("PE014012",1,CancellationToken.None);Check(oosModel.Total>=1&&oosModel.Items.Any(x=>x.Code=="C1524525"&&x.HasLibrary),"out-of-stock MPN falls back to JLCEDA library");
   }
   Console.WriteLine("RESULT: "+checks+" checks passed");return 0;
  }catch(Exception error){Console.Error.WriteLine(error);return 1;}}
