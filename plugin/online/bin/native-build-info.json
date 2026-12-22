@@ -369,7 +369,7 @@
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/src/convert/footprint.rs",
-                        "SHA256":  "349057B5E8020992D53FA3512D64381E6F2FA1B35F06559109BF62F2A590477B"
+                        "SHA256":  "6BFD69BA38EE888DEAC8DA526A9CF0C24CB223CAFFF6E5F5AAA653DC4278A893"
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/src/convert/mod.rs",
@@ -507,11 +507,11 @@
     "Binaries":  [
                      {
                          "Path":  "easyeda2altium.exe",
-                         "SHA256":  "28CFF66F71F425E95B510DA0209F399A1E8E8A6296CA035A00D61F2C1FCBC151"
+                         "SHA256":  "CA05C67DD6136668E20032B3352EB60D0E35640FFF73F1E2A00A582C03B19F83"
                      },
                      {
                          "Path":  "footprint-repair.exe",
-                         "SHA256":  "961418C49F0A8927505F5D3ECD197F39F1CA9410226973D7BC96784F5FD45DB5"
+                         "SHA256":  "268813468AEC4468DAB607C04C64872D250A3F190D09CBBE03E1A6FD00580C0C"
                      }
                  ]
 }

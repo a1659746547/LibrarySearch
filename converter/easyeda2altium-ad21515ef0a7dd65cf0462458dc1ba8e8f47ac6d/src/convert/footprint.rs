@@ -169,6 +169,58 @@ pub fn make_model_entry(ee_model: &Ee3dModel, raw_step: Vec<u8>) -> Model3d {
     }
 }
 
+fn resolve_polygon_pad_rect(p: &EeFootprintPad) -> (f64, f64, f64, f64, f64) {
+    if !p.shape.eq_ignore_ascii_case("POLYGON") || p.hole_length > 0.0 {
+        return (p.center_x, p.center_y, p.width, p.height, p.rotation_deg);
+    }
+    let pts = parse_point_pairs(&p.points);
+    if pts.len() < 3 {
+        return (p.center_x, p.center_y, p.width, p.height, p.rotation_deg);
+    }
+    let rot_mod = p.rotation_deg.rem_euclid(90.0);
+    let axis_aligned = rot_mod < 0.5 || (90.0 - rot_mod) < 0.5;
+    if axis_aligned {
+        let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &(px, py) in &pts {
+            if px < min_x { min_x = px; }
+            if px > max_x { max_x = px; }
+            if py < min_y { min_y = py; }
+            if py > max_y { max_y = py; }
+        }
+        let bw = max_x - min_x;
+        let bh = max_y - min_y;
+        if bw > 1e-6 && bh > 1e-6 {
+            return ((min_x + max_x) * 0.5, (min_y + max_y) * 0.5, bw, bh, 0.0);
+        }
+    } else {
+        let rad = p.rotation_deg.to_radians();
+        let (sin, cos) = rad.sin_cos();
+        let (mut min_u, mut max_u) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut min_v, mut max_v) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &(px, py) in &pts {
+            let dx = px - p.center_x;
+            let dy = py - p.center_y;
+            let u = dx * cos + dy * sin;
+            let v = -dx * sin + dy * cos;
+            if u < min_u { min_u = u; }
+            if u > max_u { max_u = u; }
+            if v < min_v { min_v = v; }
+            if v > max_v { max_v = v; }
+        }
+        let lw = max_u - min_u;
+        let lh = max_v - min_v;
+        if lw > 1e-6 && lh > 1e-6 {
+            let cu = (min_u + max_u) * 0.5;
+            let cv = (min_v + max_v) * 0.5;
+            let cx = p.center_x + cu * cos - cv * sin;
+            let cy = p.center_y + cu * sin + cv * cos;
+            return (cx, cy, lw, lh, p.rotation_deg);
+        }
+    }
+    (p.center_x, p.center_y, p.width, p.height, p.rotation_deg)
+}
+
 fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64) -> Pad {
     let layer = ee_layer_to_altium(p.layer_id).expect("validated electrical pad layer");
     let shape = match p.shape.to_uppercase().as_str() {
@@ -184,10 +236,11 @@ fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64) -> Pad {
         PadHoleType::Round
     };
     let designator = normalize_pad_number(&p.number);
-    let xsize = ee_px_to_coord(p.width);
-    let ysize = ee_px_to_coord(p.height);
-    let x = ee_px_to_coord(p.center_x - ox);
-    let y = -ee_px_to_coord(p.center_y - oy);
+    let (cx, cy, w, h, rot) = resolve_polygon_pad_rect(p);
+    let xsize = ee_px_to_coord(w);
+    let ysize = ee_px_to_coord(h);
+    let x = ee_px_to_coord(cx - ox);
+    let y = -ee_px_to_coord(cy - oy);
     let mut pad = Pad::default();
     pad.designator = Some(designator);
     pad.layer = layer;
@@ -202,7 +255,7 @@ fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64) -> Pad {
     pad.hole_type = hole_type;
     pad.hole_slot_length = ee_px_to_coord(p.hole_length).to_raw();
     pad.is_plated = p.is_plated;
-    pad.rotation = p.rotation_deg;
+    pad.rotation = rot;
     pad
 }
 
@@ -484,5 +537,45 @@ mod tests {
         assert!(converted.tracks.len()>2);
         assert_eq!(converted.tracks.first().unwrap().start.x,ee_px_to_coord(10.0));
         assert_eq!(converted.tracks.last().unwrap().end.y,-ee_px_to_coord(5.0));
+    }
+
+    #[test]
+    fn chamfered_polygon_pad_aligns_to_vertex_bounding_box() {
+        // Real C252410 (SC8701 QFN-32) chamfered corner pads: Pin 1 (rot=0) & Pin 25 (rot=270)
+        let pin1 = EeFootprintPad {
+            shape: "POLYGON".into(),
+            center_x: 301.968,
+            center_y: 412.283,
+            width: 0.787,
+            height: 2.362,
+            layer_id: 1,
+            number: "1".into(),
+            points: "302.3617 411.299 302.3617 413.6612 301.5743 413.6612 301.5743 412.0863".into(),
+            rotation_deg: 0.0,
+            ..Default::default()
+        };
+        let pin25 = EeFootprintPad {
+            shape: "POLYGON".into(),
+            center_x: 300.197,
+            center_y: 399.487,
+            width: 0.787,
+            height: 2.362,
+            layer_id: 1,
+            number: "25".into(),
+            points: "301.1815 399.8808 298.8193 399.8808 298.8193 399.0934 300.3942 399.0934".into(),
+            rotation_deg: 270.0,
+            ..Default::default()
+        };
+        let p1 = convert_pad(&pin1, 307.481, 405.0);
+        assert!((p1.location.y.to_mils() - (-74.801)).abs() < 0.02);
+        assert!((p1.size_top.x.to_mils() - 7.874).abs() < 0.02);
+        assert!((p1.size_top.y.to_mils() - 23.622).abs() < 0.02);
+        assert_eq!(p1.rotation, 0.0);
+
+        let p25 = convert_pad(&pin25, 307.481, 405.0);
+        assert!((p25.location.x.to_mils() - (-74.806)).abs() < 0.02);
+        assert!((p25.size_top.x.to_mils() - 23.622).abs() < 0.02);
+        assert!((p25.size_top.y.to_mils() - 7.874).abs() < 0.02);
+        assert_eq!(p25.rotation, 0.0);
     }
 }
