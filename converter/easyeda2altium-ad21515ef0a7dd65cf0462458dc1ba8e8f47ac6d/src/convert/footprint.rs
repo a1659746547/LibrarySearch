@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use altium::coord::{Coord, CoordPoint};
 use altium::enums::{PadHoleType, PadShape};
 use altium::pcb::primitives::{Arc, ComponentBody, Pad, Region, Text, Track};
@@ -30,6 +32,13 @@ fn ee_layer_to_altium(layer_id: i32) -> Option<i32> {
 }
 
 pub fn convert_footprint(ee: &EeFootprint) -> crate::Result<Component> {
+    convert_footprint_with_pins(ee, None)
+}
+
+pub fn convert_footprint_with_pins(
+    ee: &EeFootprint,
+    symbol_pins: Option<&HashSet<String>>,
+) -> crate::Result<Component> {
     let ox = ee.bbox_x;
     let oy = ee.bbox_y;
 
@@ -50,11 +59,13 @@ pub fn convert_footprint(ee: &EeFootprint) -> crate::Result<Component> {
             .insert("MPN".to_string(), ee.info.mpn.clone());
     }
 
+    let raw_pad_numbers: HashSet<&str> = ee.pads.iter().map(|p| p.number.as_str()).collect();
     for p in &ee.pads {
         if !matches!(p.layer_id, 1 | 2 | 11) {
             return Err(crate::Error::Convert(format!("unsupported pad layer {} for pad {}", p.layer_id, p.number)));
         }
-        comp.pads.push(convert_pad(p, ox, oy));
+        let designator = resolve_pad_designator(&p.number, symbol_pins, &raw_pad_numbers);
+        comp.pads.push(convert_pad(p, ox, oy, designator));
     }
     for t in &ee.tracks {
         comp.tracks.extend(convert_track(t, ox, oy));
@@ -221,7 +232,7 @@ fn resolve_polygon_pad_rect(p: &EeFootprintPad) -> (f64, f64, f64, f64, f64) {
     (p.center_x, p.center_y, p.width, p.height, p.rotation_deg)
 }
 
-fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64) -> Pad {
+fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64, designator: String) -> Pad {
     let layer = ee_layer_to_altium(p.layer_id).expect("validated electrical pad layer");
     let shape = match p.shape.to_uppercase().as_str() {
         "ELLIPSE" => PadShape::Round,
@@ -235,7 +246,6 @@ fn convert_pad(p: &EeFootprintPad, ox: f64, oy: f64) -> Pad {
     } else {
         PadHoleType::Round
     };
-    let designator = normalize_pad_number(&p.number);
     let (cx, cy, w, h, rot) = resolve_polygon_pad_rect(p);
     let xsize = ee_px_to_coord(w);
     let ysize = ee_px_to_coord(h);
@@ -283,6 +293,33 @@ pub(crate) fn normalize_pad_number(num: &str) -> String {
         }
     }
     num.to_string()
+}
+
+pub(crate) fn resolve_pad_designator(
+    raw: &str,
+    symbol_pins: Option<&HashSet<String>>,
+    all_raw_pads: &HashSet<&str>,
+) -> String {
+    let inner = normalize_pad_number(raw);
+    if inner == raw {
+        return raw.to_string();
+    }
+    if let Some(pins) = symbol_pins {
+        if pins.contains(raw) {
+            return raw.to_string();
+        }
+        if pins.contains(&inner) && !all_raw_pads.contains(inner.as_str()) {
+            return inner;
+        }
+        return raw.to_string();
+    }
+    let prefix = raw.split('(').next().unwrap_or("");
+    let alpha_prefix = !prefix.is_empty() && prefix.chars().all(|c| c.is_ascii_alphabetic());
+    if alpha_prefix && !all_raw_pads.contains(inner.as_str()) {
+        inner
+    } else {
+        raw.to_string()
+    }
 }
 
 fn convert_npth_hole(h: &EeFootprintHole, ox: f64, oy: f64) -> Pad {
@@ -566,16 +603,46 @@ mod tests {
             rotation_deg: 270.0,
             ..Default::default()
         };
-        let p1 = convert_pad(&pin1, 307.481, 405.0);
+        let p1 = convert_pad(&pin1, 307.481, 405.0, pin1.number.clone());
         assert!((p1.location.y.to_mils() - (-74.801)).abs() < 0.02);
         assert!((p1.size_top.x.to_mils() - 7.874).abs() < 0.02);
         assert!((p1.size_top.y.to_mils() - 23.622).abs() < 0.02);
         assert_eq!(p1.rotation, 0.0);
 
-        let p25 = convert_pad(&pin25, 307.481, 405.0);
+        let p25 = convert_pad(&pin25, 307.481, 405.0, pin25.number.clone());
         assert!((p25.location.x.to_mils() - (-74.806)).abs() < 0.02);
         assert!((p25.size_top.x.to_mils() - 23.622).abs() < 0.02);
         assert!((p25.size_top.y.to_mils() - 7.874).abs() < 0.02);
         assert_eq!(p25.rotation, 0.0);
+    }
+
+    #[test]
+    fn parenthesized_pad_designators_stay_synced_with_symbol_pins() {
+        let mut fp = EeFootprint::default();
+        fp.pads.push(EeFootprintPad { shape: "RECT".into(), layer_id: 1, number: "1".into(), width: 1.0, height: 1.0, ..Default::default() });
+        fp.pads.push(EeFootprintPad { shape: "RECT".into(), layer_id: 1, number: "2(1)".into(), width: 1.0, height: 1.0, ..Default::default() });
+
+        let mut sym_pins = HashSet::new();
+        sym_pins.insert("1".to_string());
+        sym_pins.insert("2(1)".to_string());
+
+        let with_sym = convert_footprint_with_pins(&fp, Some(&sym_pins)).unwrap();
+        let names: Vec<_> = with_sym.pads.iter().map(|p| p.designator.as_deref().unwrap()).collect();
+        assert_eq!(names, vec!["1", "2(1)"]);
+
+        let fp_only = convert_footprint(&fp).unwrap();
+        let names_only: Vec<_> = fp_only.pads.iter().map(|p| p.designator.as_deref().unwrap()).collect();
+        assert_eq!(names_only, vec!["1", "2(1)"]);
+
+        // Legacy diode/MOSFET case: footprint has A(1)/K(2) while symbol has 1/2
+        let mut legacy = EeFootprint::default();
+        legacy.pads.push(EeFootprintPad { shape: "RECT".into(), layer_id: 1, number: "A(1)".into(), width: 1.0, height: 1.0, ..Default::default() });
+        legacy.pads.push(EeFootprintPad { shape: "RECT".into(), layer_id: 1, number: "K(2)".into(), width: 1.0, height: 1.0, ..Default::default() });
+        let mut legacy_pins = HashSet::new();
+        legacy_pins.insert("1".to_string());
+        legacy_pins.insert("2".to_string());
+        let converted_legacy = convert_footprint_with_pins(&legacy, Some(&legacy_pins)).unwrap();
+        let legacy_names: Vec<_> = converted_legacy.pads.iter().map(|p| p.designator.as_deref().unwrap()).collect();
+        assert_eq!(legacy_names, vec!["1", "2"]);
     }
 }

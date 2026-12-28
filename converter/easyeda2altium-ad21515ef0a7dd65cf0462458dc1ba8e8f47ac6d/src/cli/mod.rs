@@ -6,7 +6,8 @@ use clap::Parser;
 
 use altium::{pcb, sch};
 
-use crate::convert::{attach_3d_model, convert_footprint, convert_symbol};
+use std::collections::HashSet;
+use crate::convert::{attach_3d_model, convert_footprint_with_pins, convert_symbol};
 use crate::easyeda::EasyedaApi;
 use crate::easyeda::parser::{parse_footprint, parse_symbol};
 use crate::error::{Error, Result};
@@ -86,6 +87,7 @@ pub async fn run() -> Result<()> {
     populate_pcb_library_defaults(&mut pcb_library);
 
     for lcsc_id in &args.lcsc_id {
+        let mut symbol_pin_designators: Option<HashSet<String>> = None;
         eprintln!("[easyeda2altium] fetching {}", lcsc_id);
         let cad=api.get_cad_data(lcsc_id).await?;
         let product_description=api.cached_product_description(lcsc_id);
@@ -116,6 +118,13 @@ pub async fn run() -> Result<()> {
             std::fs::write(output.with_extension("metadata.json"), serde_json::to_vec(&metadata)?)?;
             let use_custom_pin_font = args.font.is_some();
             let mut component = convert_symbol(&ee, &custom_fields, use_custom_pin_font);
+            symbol_pin_designators = Some(
+                component
+                    .pins
+                    .iter()
+                    .filter_map(|p| p.designator.clone())
+                    .collect::<HashSet<String>>(),
+            );
             if let Some(identity) = &args.footprint_id {
                 component.implementations.retain(|model| model.model_type.as_deref() != Some("PCBLIB"));
                 component.implementations.push(crate::convert::symbol::make_implementation(identity));
@@ -177,7 +186,7 @@ pub async fn run() -> Result<()> {
                 }
             }
             eprintln!("  model3d: {}", model_status);
-            let mut component = convert_footprint(&ee_fp)?;
+            let mut component = convert_footprint_with_pins(&ee_fp, symbol_pin_designators.as_ref())?;
             if let Some(identity) = &args.footprint_id {
                 component.name = identity.clone();
                 eprintln!("  footprint-identity: {}", identity);

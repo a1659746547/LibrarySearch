@@ -34,8 +34,7 @@ An open-source component library plugin for Altium Designer. Search online compo
 2. Save your projects, close all Altium Designer windows, run **`Install.cmd`**, and select your target AD version(s).
 3. Reopen Altium Designer and open **`Panels → LibrarySearch`**.
 
-> [!IMPORTANT]
-> Always verify symbol pinouts, footprint pads, and 3D model orientation against the datasheet before fabrication.
+Always verify symbol pinouts, footprint pads, and 3D model orientation against the datasheet before fabrication.
 
 ## Supported Versions
 

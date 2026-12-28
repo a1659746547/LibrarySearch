@@ -34,8 +34,7 @@ Altium Designer 开源元件库插件：在设计界面内搜索在线元件与�
 2. 保存工程并关闭所有 Altium Designer 窗口，运行 **`Install.cmd`**，按提示选择目标 AD 版本。
 3. 重新打开 Altium Designer，从 **`Panels → LibrarySearch`** 打开面板即可使用。
 
-> [!IMPORTANT]
-> 投板前请按器件规格书核对符号引脚、封装焊盘及 3D 模型方向。覆盖升级直接运行新版 `Install.cmd`，原有缓存与设置会自动保留；旧元件可在「已下载」中右键选择「重新获取」以更新 3D 模型。
+投板前请按器件规格书核对符号引脚、封装焊盘及 3D 模型方向。
 
 ## 支持版本
 

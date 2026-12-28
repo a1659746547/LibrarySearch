@@ -26,7 +26,7 @@ pub fn patch_stream(data:&[u8],pads:&[EeFootprintPad],ox:f64,oy:f64)->Result<(Ve
             // Raw units = 10,000 units/mil; one source pixel = 10 mil.
             let x=i32_at(main,13)?as f64/100000.0;let y=i32_at(main,17)?as f64/100000.0;
             for(index,p)in slots.iter().enumerate(){
-                if normalize_pad_number(&p.number)!=name||!near(x,p.center_x-ox)||!near(y,-(p.center_y-oy)){continue;}
+                if (p.number != name && normalize_pad_number(&p.number) != name) || !near(x,p.center_x-ox) || !near(y,-(p.center_y-oy)) { continue; }
                 if found[index]{return Err(problem(format!("duplicate target pad {name}")));}
                 if shape.len()<596||shape[262]!=2{return Err(problem(format!("unsupported slot record {name}")));}
                 if !near(i32_at(main,45)?as f64/100000.0,p.hole_radius*2.0)||!near(i32_at(shape,263)?as f64/100000.0,p.hole_length){return Err(problem(format!("slot dimensions differ from source for pad {name}")));}
