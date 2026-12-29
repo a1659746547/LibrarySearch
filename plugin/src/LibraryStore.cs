@@ -37,7 +37,7 @@ namespace LibrarySearch.Serialization {
 
 namespace LibrarySearch {
  public static class ReleaseInfo {
-  public const string Version="1.1.12";
+  public const string Version="1.1.13";
   public const string RuntimeFolder=Version+"-pcb3";
   public const string Title="LibrarySearch";
   public const string Acquisition="source-pin-width-slot-path-9-clean-3d";
@@ -94,9 +94,10 @@ namespace LibrarySearch {
   public string LibraryRoot {get;set;}
   public string LocalIndex {get;set;}
   public string[] LocalLibraryRoots {get;set;}
-  public UserSettings(){Download3dByDefault=true;Appearance=SymbolAppearance.Classic();LibraryRoot=ReleaseInfo.DefaultLibraryRoot;LocalIndex="";LocalLibraryRoots=new string[0];}
+  public string Language {get;set;}
+  public UserSettings(){Download3dByDefault=true;Appearance=SymbolAppearance.Classic();LibraryRoot=ReleaseInfo.DefaultLibraryRoot;LocalIndex="";LocalLibraryRoots=new string[0];Language="zh";}
   public static UserSettings Load(){
-   try{string path=Path.Combine(ReleaseInfo.ProfileRoot,"settings.json");if(File.Exists(path)){var settings=Json.Read<UserSettings>(path);if(settings!=null&&!string.IsNullOrWhiteSpace(settings.LibraryRoot)&&Path.IsPathRooted(settings.LibraryRoot)){settings.LibraryRoot=Path.GetFullPath(settings.LibraryRoot);try{settings.Appearance=SymbolAppearance.Effective(settings.Appearance);}catch{settings.Appearance=SymbolAppearance.Classic();}if(settings.LocalLibraryRoots==null)settings.LocalLibraryRoots=new string[0];return settings;}}}
+   try{string path=Path.Combine(ReleaseInfo.ProfileRoot,"settings.json");if(File.Exists(path)){var settings=Json.Read<UserSettings>(path);if(settings!=null&&!string.IsNullOrWhiteSpace(settings.LibraryRoot)&&Path.IsPathRooted(settings.LibraryRoot)){settings.LibraryRoot=Path.GetFullPath(settings.LibraryRoot);try{settings.Appearance=SymbolAppearance.Effective(settings.Appearance);}catch{settings.Appearance=SymbolAppearance.Classic();}if(settings.LocalLibraryRoots==null)settings.LocalLibraryRoots=new string[0];settings.Language=UiText.Normalize(settings.Language);return settings;}}}
    catch(Exception error){UserLog.Write("Settings load",error);}
    return new UserSettings();
   }

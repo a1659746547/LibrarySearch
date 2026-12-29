@@ -5,7 +5,7 @@ $release=Get-LibrarySearchRelease
 $version=$release.Version
 if(!$CoreBindingVersion){$CoreBindingVersion=$version}
 if($CoreBindingVersion -notmatch '^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$'){throw 'Invalid core binding version'}
-$sources=@('src\LibraryStore.cs','src\UnifiedLibrary.cs','src\HostLibraryRefresh.cs','src\PortableJson.cs','src\LibraryPanel.cs','src\ResultScrollBar.cs','src\Diagnostics.cs','src\ModelSearch.cs','src\InlineSearch.cs','src\SettingsPage.cs','src\PanelPages.cs','src\Updates.cs')
+$sources=@('src\Localization.cs','src\LibraryStore.cs','src\UnifiedLibrary.cs','src\HostLibraryRefresh.cs','src\PortableJson.cs','src\LibraryPanel.cs','src\ResultScrollBar.cs','src\Diagnostics.cs','src\ModelSearch.cs','src\InlineSearch.cs','src\SettingsPage.cs','src\PanelPages.cs','src\Updates.cs')
 if((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'src\LibraryStore.cs')) -notmatch ('Version="'+[regex]::Escape($version)+'"')){throw 'Release.psd1 and ReleaseInfo.Version must match'}
 $output=Join-Path $PSScriptRoot 'shared'
 New-Item -ItemType Directory -Force -Path $output | Out-Null

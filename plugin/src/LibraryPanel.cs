@@ -183,7 +183,15 @@ namespace LibrarySearch {
     tab.KeyDown+=(sender,args)=>{if(args.KeyCode==Keys.Left||args.KeyCode==Keys.Right){SelectedIndex=displayOrder[(Array.IndexOf(displayOrder,choice)+(args.KeyCode==Keys.Right?1:2))%3];tabs[SelectedIndex].Focus();args.Handled=true;}};
     tab.FontChanged+=(sender,args)=>{PerformLayout();if(Parent!=null)Parent.PerformLayout();};tabs[index]=tab;Controls.Add(tab);
    }
+   RefreshLanguage();
    UpdateSelection();
+  }
+  public void RefreshLanguage(){
+   titles[0]=compactTitles[0]=UiText.Pick("在线库","Online");
+   titles[1]=compactTitles[1]=UiText.Pick("已下载","Saved");
+   titles[2]=compactTitles[2]=UiText.Pick("本地库","Local");
+   for(int i=0;i<tabs.Length;i++)if(tabs[i]!=null){tabs[i].Text=titles[i];tabs[i].AccessibleName=titles[i];}
+   PerformLayout();
   }
   void UpdateSelection(){for(int i=0;i<tabs.Length;i++)if(tabs[i]!=null)tabs[i].Active=i==selected;}
   protected override void OnLayout(LayoutEventArgs e){
@@ -220,8 +228,8 @@ namespace LibrarySearch {
  }
 
  public sealed class LibraryPanel : UserControl {
-  const string OnlineSearchHint="制造商、型号或立创料号";
-  const string OnlineSearchEmpty="搜索元件\r\n例如：TI、TP4057、C7473159";
+  static string OnlineSearchHint {get{return UiText.Pick("制造商、型号或立创料号","Brand, MPN, or LCSC C-code");}}
+  static string OnlineSearchEmpty {get{return UiText.Pick("搜索元件\r\n例如：TI、TP4057、C7473159","Search Components\r\nExample: TI, TP4057, C7473159");}}
   static readonly Color Ink=PanelTheme.Ink,Muted=PanelTheme.Muted,Accent=PanelTheme.Selection,Surface=PanelTheme.Surface;
   readonly string distribution;
   UserSettings settings;
@@ -285,12 +293,13 @@ namespace LibrarySearch {
      distributionRoot=current;
     }
    }
-   distribution=distributionRoot;UnifiedLibrary.Configure(Path.Combine(distribution,"online","bin","easyeda2altium.exe"));settings=initialSettings??UserSettings.Load();store=new LibraryStore(settings.LibraryRoot);
+   distribution=distributionRoot;UnifiedLibrary.Configure(Path.Combine(distribution,"online","bin","easyeda2altium.exe"));settings=initialSettings??UserSettings.Load();UiText.Language=settings.Language;store=new LibraryStore(settings.LibraryRoot);
    AutoScaleMode=AutoScaleMode.None;Font=PanelFont(9F,FontStyle.Regular);ForeColor=Ink;BackColor=Surface;Dock=DockStyle.Fill;MinimumSize=Size.Empty;
    rootHost.BackColor=Surface;Controls.Add(rootHost);Controls.Add(pageHost);
-   source.AccessibleName="元件来源";
+   source.RefreshLanguage();pageHost.RefreshLanguage();modelResults.RefreshLanguage();
+   source.AccessibleName=UiText.Pick("元件来源","Library Source");
    source.SelectedIndexChanged+=(sender,args)=>ChangeSource();
-   ConfigureButton(more,"设置",PanelButtonKind.Tool);more.Click+=(sender,args)=>ShowMore();tips.SetToolTip(more,"符号外观、库目录、帮助与反馈");
+   ConfigureButton(more,UiText.Pick("设置","Settings"),PanelButtonKind.Tool);more.Click+=(sender,args)=>ShowMore();tips.SetToolTip(more,UiText.Pick("符号外观、库目录、语言、帮助与反馈","Appearance, folders, language, help & feedback"));
 
    inputFrame.BackColor=PanelTheme.Input;
    inputFrame.Paint+=(sender,args)=>{
@@ -306,18 +315,18 @@ namespace LibrarySearch {
    inputFrame.Controls.Add(query);inputFrame.Controls.Add(placeholder);
    ConfigureButton(search,"获取",PanelButtonKind.Primary);search.Click+=(sender,args)=>SearchRequested(false);
 
-   string[] kinds={"全部","原理图","PCB 封装"};
-   for(int index=0;index<filters.Length;index++){int selected=index;ConfigureButton(filters[index],kinds[index],PanelButtonKind.Filter);filters[index].AccessibleName="筛选"+kinds[index];filters[index].Click+=(sender,args)=>{filter=selected;StyleFilters();FilterResults();};rootHost.Controls.Add(filters[index]);}
+   string[] kinds={UiText.Pick("全部","All"),UiText.Pick("原理图","Symbol"),UiText.Pick("PCB 封装","Footprint")};
+   for(int index=0;index<filters.Length;index++){int selected=index;ConfigureButton(filters[index],kinds[index],PanelButtonKind.Filter);filters[index].AccessibleName=UiText.Pick("筛选","Filter ")+kinds[index];filters[index].Click+=(sender,args)=>{filter=selected;StyleFilters();FilterResults();};rootHost.Controls.Add(filters[index]);}
    resultCount.ForeColor=Muted;resultCount.TextAlign=ContentAlignment.MiddleRight;resultCount.AutoEllipsis=true;
 
    resultsFrame.BackColor=PanelTheme.Input;
    resultsFrame.Paint+=(sender,args)=>{using(var pen=new Pen(PanelTheme.Border))args.Graphics.DrawRectangle(pen,0,0,Math.Max(0,resultsFrame.Width-1),Math.Max(0,resultsFrame.Height-1));};
-   list.View=View.Details;list.FullRowSelect=true;list.HideSelection=false;list.MultiSelect=true;list.VirtualMode=true;list.BorderStyle=BorderStyle.None;list.HeaderStyle=ColumnHeaderStyle.Nonclickable;list.AccessibleName="元件搜索结果";list.ShowItemToolTips=true;list.OwnerDraw=true;
+   list.View=View.Details;list.FullRowSelect=true;list.HideSelection=false;list.MultiSelect=true;list.VirtualMode=true;list.BorderStyle=BorderStyle.None;list.HeaderStyle=ColumnHeaderStyle.Nonclickable;list.AccessibleName=UiText.Pick("元件搜索结果","Search results");list.ShowItemToolTips=true;list.OwnerDraw=true;
    resultSecondaryFont=PanelFont(8F,FontStyle.Regular);resultRowImages.ImageSize=new Size(1,Math.Max(44,list.Font.Height*2+12));resultRowImages.Images.Add(new Bitmap(1,44));list.SmallImageList=resultRowImages;
    list.FontChanged+=(sender,args)=>{resultRowImages.ImageSize=new Size(1,Math.Min(256,Math.Max(44,list.Font.Height*2+12)));};
    list.DrawColumnHeader+=(sender,args)=>args.DrawDefault=true;list.DrawItem+=(sender,args)=>{};list.DrawSubItem+=DrawResultCell;
-   list.Columns.Add("名称",180);list.Columns.Add("类型",54);list.Columns.Add("编号",90);
-   list.RetrieveVirtualItem+=(sender,args)=>{if(args.ItemIndex<0||args.ItemIndex>=results.Length){args.Item=new ListViewItem("");return;}var record=results[args.ItemIndex];args.Item=new ListViewItem(new[]{record.DisplayName,record.Kind=="Symbol"?"符号":"封装",record.Code});args.Item.ToolTipText=record.DisplayName+"\r\n"+record.ShortDescription+"\r\n"+record.Code+" · "+record.KindLabel+" · "+(record.PackageName??record.RelatedName);};
+   list.Columns.Add(UiText.Pick("名称","Name"),180);list.Columns.Add(UiText.Pick("类型","Type"),54);list.Columns.Add(UiText.Pick("编号","Code"),90);
+   list.RetrieveVirtualItem+=(sender,args)=>{if(args.ItemIndex<0||args.ItemIndex>=results.Length){args.Item=new ListViewItem("");return;}var record=results[args.ItemIndex];args.Item=new ListViewItem(new[]{record.DisplayName,record.Kind=="Symbol"?UiText.Pick("符号","Sym"):UiText.Pick("封装","PCB"),record.Code});args.Item.ToolTipText=record.DisplayName+"\r\n"+record.ShortDescription+"\r\n"+record.Code+" · "+record.KindLabel+" · "+(record.PackageName??record.RelatedName);};
    list.Resize+=(sender,args)=>ResizeColumns();list.SelectedIndexChanged+=(sender,args)=>{if(selectionChanging)return;ShowSelection();UpdateActions();var selected=SelectedRecord;if(!busy&&selected!=null&&selected.Package!=null)StartDescriptionFetch(selected,new LibraryStore(selected.LibraryRoot));};
    list.MouseDoubleClick+=(sender,args)=>{if(!busy&&!nativeBusy&&list.GetItemAt(args.X,args.Y)!=null)RequestPlace();};
    list.MouseUp+=(sender,args)=>{if(args.Button!=MouseButtons.Right||busy||nativeBusy)return;var hit=list.GetItemAt(args.X,args.Y);if(hit==null)return;if(!hit.Selected){list.SelectedIndices.Clear();hit.Selected=true;}ShowComponentMenu(args.Location);};
@@ -326,7 +335,7 @@ namespace LibrarySearch {
    empty.Text=OnlineSearchEmpty;
    resultsFrame.Controls.Add(list);resultsFrame.Controls.Add(empty);
    modelResults.Visible=false;resultsFrame.Controls.Add(modelResults);
-   modelResults.RunningChanged+=running=>{if(IsDisposed||Disposing)return;if(source.SelectedIndex==0)SetStatus(running?"正在搜索…":"选择元件后点击放置，或双击结果。",false);UpdateActions();};
+   modelResults.RunningChanged+=running=>{if(IsDisposed||Disposing)return;if(source.SelectedIndex==0)SetStatus(running?UiText.Pick("正在搜索…","Searching…"):UiText.Pick("选择元件后点击放置，或双击结果。","Select a part to place, or double-click."),false);UpdateActions();};
    modelResults.FetchRequested+=candidate=>{SetCandidateMode(false);AcquireComponent(false,false,null,true,candidate.Code);};
 
    detail.BackColor=Surface;detail.Visible=false;
@@ -334,23 +343,50 @@ namespace LibrarySearch {
    name.Font=PanelFont(9.5F,FontStyle.Bold);
    foreach(var label in new[]{name,description,meta,related,location,notice}){label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.Margin=Padding.Empty;detail.Controls.Add(label);}
    description.ForeColor=Ink;meta.ForeColor=Muted;location.ForeColor=Muted;notice.ForeColor=PanelTheme.Warning;
-   ConfigureButton(place,"放置符号",PanelButtonKind.Primary);place.Click+=(sender,args)=>{if(SelectedRecords.Length>1)DeleteSelectedCache();else RequestPlace();};
-   ConfigureButton(open,"查看库",PanelButtonKind.Command);open.Click+=(sender,args)=>RequestOpenLibrary(SelectedRecord);
-   ConfigureButton(model,"获取 3D",PanelButtonKind.Command);model.Click+=(sender,args)=>FetchModelForSelected();tips.SetToolTip(model,"按需下载并嵌入 STEP；完成后查看封装的 3D 显示。已有工程请更新库。");actions.Controls.Add(model);actions.Controls.Add(open);actions.Controls.Add(place);actions.Visible=false;
+   ConfigureButton(place,UiText.Pick("放置符号","Place Symbol"),PanelButtonKind.Primary);place.Click+=(sender,args)=>{if(SelectedRecords.Length>1)DeleteSelectedCache();else RequestPlace();};
+   ConfigureButton(open,UiText.Pick("查看库","View Library"),PanelButtonKind.Command);open.Click+=(sender,args)=>RequestOpenLibrary(SelectedRecord);
+   ConfigureButton(model,UiText.Pick("获取 3D","Get 3D"),PanelButtonKind.Command);model.Click+=(sender,args)=>FetchModelForSelected();tips.SetToolTip(model,UiText.Pick("按需下载并嵌入 STEP；完成后查看封装的 3D 显示。已有工程请更新库。","Download and embed 3D STEP on demand. Update libraries in existing projects."));actions.Controls.Add(model);actions.Controls.Add(open);actions.Controls.Add(place);actions.Visible=false;
 
    status.ForeColor=Muted;status.AutoEllipsis=true;status.TextAlign=ContentAlignment.MiddleLeft;
    pathHint.ForeColor=Muted;pathHint.AutoEllipsis=true;pathHint.TextAlign=ContentAlignment.MiddleLeft;pathHint.Font=PanelFont(8F,FontStyle.Regular);
    progress.Style=ProgressBarStyle.Marquee;progress.Visible=false;
-   ConfigureButton(cancel,"取消",PanelButtonKind.Tool);cancel.Visible=false;
-   cancel.Click+=(sender,args)=>{if(source.SelectedIndex==2&&localCatalog!=null&&filterCancellation!=null){CancelFiltering();UpdateActions();SetStatus("已取消搜索，已有本地库保留。",false);return;}if(candidateMode)modelResults.CancelSearch();else if(cancellation!=null)cancellation.Cancel();else if(localScanCancellation!=null)localScanCancellation.Cancel();cancel.Enabled=false;SetStatus("正在取消…",false);};
+   ConfigureButton(cancel,UiText.Pick("取消","Cancel"),PanelButtonKind.Tool);cancel.Visible=false;
+   cancel.Click+=(sender,args)=>{if(source.SelectedIndex==2&&localCatalog!=null&&filterCancellation!=null){CancelFiltering();UpdateActions();SetStatus(UiText.Pick("已取消搜索，已有本地库保留。","Search cancelled."),false);return;}if(candidateMode)modelResults.CancelSearch();else if(cancellation!=null)cancellation.Cancel();else if(localScanCancellation!=null)localScanCancellation.Cancel();cancel.Enabled=false;SetStatus(UiText.Pick("正在取消…","Cancelling…"),false);};
    rootHost.Controls.AddRange(new Control[]{source,more,inputFrame,search,resultCount,resultsFrame,detail,actions,status,pathHint,progress,cancel});
    pageHost.PageClosed+=RestoreRootControls;
    updateBanner.AutoEllipsis=true;updateBanner.LinkColor=PanelTheme.Focus;updateBanner.ActiveLinkColor=PanelTheme.Ink;updateBanner.VisitedLinkColor=PanelTheme.Focus;updateBanner.Visible=false;updateBanner.LinkClicked+=(sender,args)=>ShowAvailableUpdate();rootHost.Controls.Add(updateBanner);
    updateTimer.Interval=4000;updateTimer.Tick+=(sender,args)=>{updateTimer.Interval=60*60*1000;CheckWebsiteUpdate(false);};
    foreach(var control in new Control[]{query,source,list,search,more,cancel,place,open,name,meta,related,location,notice,status,pathHint})control.FontChanged+=(sender,args)=>{if(uiReady&&!layingOut)PerformLayout();};
-   tips.SetToolTip(place,"放置所选元件；也可双击结果或按 Enter。");tips.SetToolTip(open,"在 AD 中打开元件库。");
+   tips.SetToolTip(place,UiText.Pick("放置所选元件；也可双击结果或按 Enter。","Place selected part (or double-click / press Enter)."));tips.SetToolTip(open,UiText.Pick("在 AD 中打开元件库。","Open library in Altium Designer."));
    debounce.Interval=100;debounce.Tick+=(sender,args)=>{debounce.Stop();FilterResults();};
-   uiReady=true;StyleFilters();SetStatus("正在读取元件库…",false);SetResults(new LibraryRecord[0]);UpdateStorageHint();UpdateInputHint();UpdateActions();PerformLayout();
+   uiReady=true;StyleFilters();SetStatus(UiText.Pick("正在读取元件库…","Loading libraries…"),false);SetResults(new LibraryRecord[0]);UpdateStorageHint();UpdateInputHint();UpdateActions();PerformLayout();
+  }
+  void ApplyLanguage(){
+   source.RefreshLanguage();pageHost.RefreshLanguage();modelResults.RefreshLanguage();
+   more.Text=UiText.Pick("设置","Settings");more.AccessibleName=more.Text;
+   tips.SetToolTip(more,UiText.Pick("符号外观、库目录、语言、帮助与反馈","Appearance, folders, language, help & feedback"));
+   string[] kinds={UiText.Pick("全部","All"),UiText.Pick("原理图","Symbol"),UiText.Pick("PCB 封装","Footprint")};
+   for(int i=0;i<filters.Length;i++){filters[i].Text=kinds[i];filters[i].AccessibleName=UiText.Pick("筛选","Filter ")+kinds[i];}
+   if(list.Columns.Count>=3){list.Columns[0].Text=UiText.Pick("名称","Name");list.Columns[1].Text=UiText.Pick("类型","Type");list.Columns[2].Text=source.SelectedIndex==2?UiText.Pick("来源库","Library"):UiText.Pick("编号","Code");}
+   open.Text=UiText.Pick("查看库","View Library");cancel.Text=UiText.Pick("取消","Cancel");
+   tips.SetToolTip(place,UiText.Pick("放置所选元件；也可双击结果或按 Enter。","Place selected part (or double-click / press Enter)."));
+   tips.SetToolTip(open,UiText.Pick("在 AD 中打开元件库。","Open library in Altium Designer."));
+   tips.SetToolTip(model,UiText.Pick("按需下载并嵌入 STEP；完成后查看封装的 3D 显示。已有工程请更新库。","Download and embed 3D STEP on demand. Update libraries in existing projects."));
+   if(moreMenu!=null){moreMenu.Dispose();moreMenu=null;}
+   if(availableUpdate!=null&&updateBanner.Visible)updateBanner.Text=UiText.Pick("发现新版本 "+availableUpdate.Version+" · 查看更新与下载","New version "+availableUpdate.Version+" available · View & download");
+   if(source.SelectedIndex==0&&!candidateMode&&results.Length==0)empty.Text=OnlineSearchEmpty;
+   if(pageHost.HasPage)pageHost.SetTitle(UiText.Pick("设置","Settings"));
+   UpdateStorageHint();UpdateInputHint();ShowSelection();UpdateActions();list.Invalidate();
+  }
+  void ApplyLanguageChange(string language){
+   string normalized=UiText.Normalize(language);
+   UiText.Language=normalized;
+   if(!string.Equals(settings.Language,normalized,StringComparison.OrdinalIgnoreCase)){
+    string previous=settings.Language;settings.Language=normalized;
+    try{if(SaveSettingsOverride!=null)SaveSettingsOverride(settings);else settings.Save();}
+    catch(Exception error){settings.Language=previous;UserLog.Write("Save language preference",error);SetStatus(UiText.Pick("语言设置未保存，请重试。","Could not save language setting."),true);}
+   }
+   ApplyLanguage();
   }
   static void ConfigureButton(PanelButton button,string text,PanelButtonKind kind){button.Text=text;button.AccessibleName=text;button.Kind=kind;button.Margin=Padding.Empty;}
   void ChangeSource(){
@@ -365,7 +401,7 @@ namespace LibrarySearch {
    if(activeSource==2&&loaded&&!busy&&!localScanning&&LocalRoots.Length>0&&(DateTime.UtcNow-lastLocalScan).TotalMinutes>5)StartLocalScan(LocalRoots);
   }
   int CaptionWidth(Control control,int padding){return TextRenderer.MeasureText(control.Text,control.Font).Width+padding;}
-  void UpdateInputHint(){bool onlineSource=source.SelectedIndex==0,needsFolder=source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0;string hint=onlineSource?OnlineSearchHint:needsFolder?"选择本地库目录":"名称、型号或立创料号";if(placeholder.Text!=hint){placeholder.Text=hint;tips.SetToolTip(query,needsFolder?hint:"输入"+hint+"，按 Enter 搜索。");}placeholder.Visible=query.TextLength==0&&!query.Focused;placeholder.BringToFront();if(onlineSource)search.Text="搜索";}
+  void UpdateInputHint(){bool onlineSource=source.SelectedIndex==0,needsFolder=source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0;string hint=onlineSource?OnlineSearchHint:needsFolder?UiText.Pick("选择本地库目录","Select local library folder"):UiText.Pick("名称、型号或立创料号","Name, MPN, or LCSC code");if(placeholder.Text!=hint){placeholder.Text=hint;tips.SetToolTip(query,needsFolder?hint:UiText.Pick("输入"+hint+"，按 Enter 搜索。","Enter "+hint+", press Enter to search."));}placeholder.Visible=query.TextLength==0&&!query.Focused;placeholder.BringToFront();if(onlineSource)search.Text=UiText.Pick("搜索","Search");}
   void StyleFilters(){for(int i=0;i<filters.Length;i++)filters[i].Active=i==filter;}
   protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);if(uiReady&&!layingOut)PerformLayout();}
   protected override void OnLayout(LayoutEventArgs e){
@@ -428,10 +464,10 @@ namespace LibrarySearch {
    int padding=8,top=args.Bounds.Top+4;var cell=new Rectangle(args.Bounds.Left+padding,top,Math.Max(0,args.Bounds.Width-padding*2),list.Font.Height+3);TextFormatFlags flags=TextFormatFlags.Left|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
    if(args.ColumnIndex==0){TextRenderer.DrawText(args.Graphics,record.DisplayName,list.Font,cell,Ink,flags);cell.Y+=list.Font.Height+3;cell.Height=resultSecondaryFont.Height+3;TextRenderer.DrawText(args.Graphics,record.ShortDescription,resultSecondaryFont,cell,selected?Ink:Muted,flags);}
    else if(args.ColumnIndex==2){TextRenderer.DrawText(args.Graphics,record.Code,list.Font,cell,selected?Color.White:Color.FromArgb(104,188,181),flags);cell.Y+=list.Font.Height+3;cell.Height=resultSecondaryFont.Height+3;TextRenderer.DrawText(args.Graphics,string.IsNullOrWhiteSpace(record.PackageName)?record.RelatedName:record.PackageName,resultSecondaryFont,cell,selected?Ink:Muted,flags);}
-   else TextRenderer.DrawText(args.Graphics,record.Kind=="Symbol"?"符号":"封装",resultSecondaryFont,new Rectangle(cell.X,args.Bounds.Top,cell.Width,args.Bounds.Height),selected?Ink:Muted,flags|TextFormatFlags.VerticalCenter);
+   else TextRenderer.DrawText(args.Graphics,record.Kind=="Symbol"?UiText.Pick("符号","Sym"):UiText.Pick("封装","PCB"),resultSecondaryFont,new Rectangle(cell.X,args.Bounds.Top,cell.Width,args.Bounds.Height),selected?Ink:Muted,flags|TextFormatFlags.VerticalCenter);
    if(args.ColumnIndex==0&&selected){using(var accent=new SolidBrush(PanelTheme.Focus))args.Graphics.FillRectangle(accent,args.Bounds.Left,args.Bounds.Top,3,args.Bounds.Height);}
   }
-  void ResizeColumns(){if(list.Columns.Count<3)return;list.Columns[2].Text=source.SelectedIndex==2?"来源库":"编号";int width=list.AvailableColumnWidth;int kind=Math.Min(TextRenderer.MeasureText("封装",list.Font).Width+18,width/4);int code=Math.Min(TextRenderer.MeasureText("C51933293",list.Font).Width+26,width/3);list.Columns[1].Width=kind;list.Columns[2].Width=code;list.Columns[0].Width=Math.Max(0,width-kind-code);}
+  void ResizeColumns(){if(list.Columns.Count<3)return;list.Columns[2].Text=source.SelectedIndex==2?UiText.Pick("来源库","Library"):UiText.Pick("编号","Code");int width=list.AvailableColumnWidth;int kind=Math.Min(TextRenderer.MeasureText(UiText.Pick("封装","Type"),list.Font).Width+18,width/4);int code=Math.Min(TextRenderer.MeasureText("C51933293",list.Font).Width+26,width/3);list.Columns[1].Width=kind;list.Columns[2].Width=code;list.Columns[0].Width=Math.Max(0,width-kind-code);}
   public LibraryRecord[] SelectedRecords {get{if(!list.IsHandleCreated)return new LibraryRecord[0];return list.SelectedIndices.Cast<int>().Where(index=>index>=0&&index<results.Length).Select(index=>results[index]).ToArray();}}
   public LibraryRecord SelectedRecord {get{if(!list.IsHandleCreated||list.SelectedIndices.Count!=1)return null;int index=list.SelectedIndices[0];return index>=0&&index<results.Length?results[index]:null;}}
   public string LibraryRoot {get{return store.Root;}}
@@ -451,7 +487,7 @@ namespace LibrarySearch {
    page.Accepted+=()=>Post(()=>pageHost.ClosePage());
    ShowPanelPage(heading,page);
   }
-  void SetCandidateMode(bool value){candidateMode=value;modelResults.Visible=value;list.Visible=!value;empty.Visible=!value&&results.Length==0;if(value){SetResults(new LibraryRecord[0]);modelResults.BringToFront();resultCount.Text="搜索结果";}if(uiReady)PerformLayout();}
+  void SetCandidateMode(bool value){candidateMode=value;modelResults.Visible=value;list.Visible=!value;empty.Visible=!value&&results.Length==0;if(value){SetResults(new LibraryRecord[0]);modelResults.BringToFront();resultCount.Text=UiText.Pick("搜索结果","Results");}if(uiReady)PerformLayout();}
   protected override void Dispose(bool disposing){if(disposing){CancelFiltering();if(localScanCancellation!=null)localScanCancellation.Cancel();if(cancellation!=null)cancellation.Cancel();if(descriptionCancellation!=null)descriptionCancellation.Cancel();if(updateCancellation!=null)updateCancellation.Cancel();updateTimer.Dispose();if(moreMenu!=null)moreMenu.Dispose();debounce.Dispose();tips.Dispose();resultRowImages.Dispose();}base.Dispose(disposing);if(disposing)foreach(var font in ownedFonts)font.Dispose();}
   void Post(Action action){if(IsDisposed||Disposing||!IsHandleCreated)return;try{BeginInvoke(new Action(delegate{if(!IsDisposed&&!Disposing)action();}));}catch(InvalidOperationException){}}
   void ReloadLibraries(){
@@ -464,15 +500,15 @@ namespace LibrarySearch {
     Post(delegate{downloaded=rows;local=indexed.Records;localCatalog=indexed.Catalog;loaded=true;busy=false;FilterResults();if(warning.Length>0)SetStatus(warning,true);UpdateActions();});
    });
   }
-  void UpdateStorageHint(){pathHint.Text=source.SelectedIndex==2?(LocalRoots.Length==0?"本地库：未设置目录":"本地库  "+string.Join("; ",LocalRoots)):"保存位置  "+store.Root;tips.SetToolTip(pathHint,(source.SelectedIndex==2?string.Join("\r\n",LocalRoots):store.Root)+"\r\n在线元件放置时，配套库会同时保存到工程 Libraries\\LibrarySearch 下。");}
+  void UpdateStorageHint(){pathHint.Text=source.SelectedIndex==2?(LocalRoots.Length==0?UiText.Pick("本地库：未设置目录","Local: no folder set"):UiText.Pick("本地库  ","Local  ")+string.Join("; ",LocalRoots)):UiText.Pick("保存位置  ","Folder  ")+store.Root;tips.SetToolTip(pathHint,(source.SelectedIndex==2?string.Join("\r\n",LocalRoots):store.Root)+"\r\n"+UiText.Pick("在线元件放置时，配套库会同时保存到工程 Libraries\\LibrarySearch 下。","Online parts are copied into project Libraries\\LibrarySearch on placement."));}
   public void SetStatus(string text,bool error){status.Text=text;status.ForeColor=error?PanelTheme.Error:Muted;tips.SetToolTip(status,text);}
   public void SetNativeBusy(bool value,string message){nativeBusy=value;SetStatus(message,false);UpdateActions();}
   void UpdateActions(){
-   bool searching=source.SelectedIndex==0&&modelResults.Running;bool idle=loaded&&!busy&&!nativeBusy&&!searching;query.Enabled=idle&&!(source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0);source.Enabled=loaded&&!busy&&!nativeBusy;search.Enabled=idle;foreach(var button in filters)button.Enabled=idle;list.Enabled=true;more.Enabled=idle;modelResults.ActionText=filter==2?"放置封装":"放置符号";
-   var selected=SelectedRecords;bool batch=selected.Length>1&&selected.All(row=>row.Package!=null);var record=SelectedRecord;bool valid=record!=null&&string.IsNullOrEmpty(record.ValidationError);place.Enabled=idle&&(valid||batch);open.Visible=record!=null;open.Enabled=idle&&valid;model.Visible=record!=null&&record.Package!=null;model.Enabled=idle&&model.Visible&&record.Package.Model3dStatus!="unavailable";model.Text=record!=null&&record.Package!=null&&record.Package.Model3dStatus=="embedded"&&valid?"查看封装":"获取 3D";
+   bool searching=source.SelectedIndex==0&&modelResults.Running;bool idle=loaded&&!busy&&!nativeBusy&&!searching;query.Enabled=idle&&!(source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0);source.Enabled=loaded&&!busy&&!nativeBusy;search.Enabled=idle;foreach(var button in filters)button.Enabled=idle;list.Enabled=true;more.Enabled=idle;modelResults.ActionText=filter==2?UiText.Pick("放置封装","Place Footprint"):UiText.Pick("放置符号","Place Symbol");
+   var selected=SelectedRecords;bool batch=selected.Length>1&&selected.All(row=>row.Package!=null);var record=SelectedRecord;bool valid=record!=null&&string.IsNullOrEmpty(record.ValidationError);place.Enabled=idle&&(valid||batch);open.Visible=record!=null;open.Enabled=idle&&valid;model.Visible=record!=null&&record.Package!=null;model.Enabled=idle&&model.Visible&&record.Package.Model3dStatus!="unavailable";model.Text=record!=null&&record.Package!=null&&record.Package.Model3dStatus=="embedded"&&valid?UiText.Pick("查看封装","View Footprint"):UiText.Pick("获取 3D","Get 3D");
    bool catalogSearching=source.SelectedIndex==2&&localCatalog!=null&&filterCancellation!=null;
-   search.Text=source.SelectedIndex==0?"获取":source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0?"选择目录":"搜索";progress.Visible=busy||nativeBusy||searching||catalogSearching||(localScanning&&source.SelectedIndex==2);cancel.Visible=(busy&&cancellation!=null)||searching||catalogSearching||(localScanning&&source.SelectedIndex==2);cancel.Enabled=cancel.Visible;
-   place.Text=nativeBusy?"画布放置中…":batch?"删除所选元件（"+selected.Select(row=>row.Code).Distinct().Count()+"）":record==null?"放置":record.Kind=="Symbol"?"放置符号":"放置封装";search.AccessibleName=search.Text;place.AccessibleName=place.Text;UpdateInputHint();if(pageHost.Visible)HideRootControls();if(uiReady)PerformLayout();
+   search.Text=source.SelectedIndex==0?UiText.Pick("获取","Fetch"):source.SelectedIndex==2&&LocalRoots.Length==0&&local.Length==0?UiText.Pick("选择目录","Select Folder"):UiText.Pick("搜索","Search");progress.Visible=busy||nativeBusy||searching||catalogSearching||(localScanning&&source.SelectedIndex==2);cancel.Visible=(busy&&cancellation!=null)||searching||catalogSearching||(localScanning&&source.SelectedIndex==2);cancel.Enabled=cancel.Visible;
+   place.Text=nativeBusy?UiText.Pick("画布放置中…","Placing…"):batch?UiText.Pick("删除所选元件（"+selected.Select(row=>row.Code).Distinct().Count()+"）","Delete Selected ("+selected.Select(row=>row.Code).Distinct().Count()+")"):record==null?UiText.Pick("放置","Place"):record.Kind=="Symbol"?UiText.Pick("放置符号","Place Symbol"):UiText.Pick("放置封装","Place Footprint");search.AccessibleName=search.Text;place.AccessibleName=place.Text;UpdateInputHint();if(pageHost.Visible)HideRootControls();if(uiReady)PerformLayout();
   }
   void ShowSelection(){
    var record=SelectedRecord;selectionWarning=false;var selection=SelectedRecords;if(selection.Length>1){name.Text="已选 "+selection.Length+" 条记录 · "+selection.Select(row=>row.Code).Distinct().Count()+" 个编号";description.Text="Ctrl / Shift 多选；Ctrl+A 全选当前结果。";meta.Text=selection.All(row=>row.Package!=null)?"可批量删除所选编号的符号和封装缓存。":"选择一个元件后可查看或放置。";related.Text="";location.Text="";notice.Text="";if(uiReady)PerformLayout();return;}
@@ -484,7 +520,7 @@ namespace LibrarySearch {
    if(record.Package!=null&&!string.IsNullOrWhiteSpace(record.Package.Warning))warning+=" "+record.Package.Warning;
    if(record.Package!=null&&record.Package.PinGeometryVersion!="svg-line-1")warning+=" 旧版库可能存在引脚过长，请右键元件重新下载。";notice.Text=warning.Trim();selectionWarning=notice.Text.Length>0;tips.SetToolTip(notice,notice.Text);if(uiReady)PerformLayout();
   }
-  void SetResults(LibraryRecord[] rows){selectionChanging=true;list.BeginUpdate();try{if(list.IsHandleCreated)list.SelectedIndices.Clear();list.VirtualListSize=0;results=rows;list.VirtualListSize=rows.Length;}finally{list.EndUpdate();selectionChanging=false;}if(list.IsHandleCreated){list.ResetResultOrigin();list.Invalidate();}list.Visible=!candidateMode;empty.Visible=!candidateMode&&rows.Length==0;resultCount.Text=rows.Length+" 项";ShowSelection();UpdateActions();}
+  void SetResults(LibraryRecord[] rows){selectionChanging=true;list.BeginUpdate();try{if(list.IsHandleCreated)list.SelectedIndices.Clear();list.VirtualListSize=0;results=rows;list.VirtualListSize=rows.Length;}finally{list.EndUpdate();selectionChanging=false;}if(list.IsHandleCreated){list.ResetResultOrigin();list.Invalidate();}list.Visible=!candidateMode;empty.Visible=!candidateMode&&rows.Length==0;resultCount.Text=UiText.Pick(rows.Length+" 项",rows.Length+" items");ShowSelection();UpdateActions();}
   void FilterResults(){
    if(candidateMode&&source.SelectedIndex==0){modelResults.ActionText=filter==2?"放置封装":"放置符号";modelResults.BringToFront();return;}
    if(!loaded||busy||nativeBusy)return;debounce.Stop();CancelFiltering();int version=searchVersion;string text=query.Text.Trim();int selectedSource=source.SelectedIndex;int kind=filter;var rows=selectedSource==0?online:selectedSource==1?downloaded:local;
@@ -492,9 +528,9 @@ namespace LibrarySearch {
    var catalog=selectedSource==2?localCatalog:null;UpdateActions();
    ThreadPool.QueueUserWorkItem(delegate{
     try{var matches=catalog==null?LibraryRecordSearch.Find(rows,text,kind,selectedSource==0,token):text.Length==0&&kind==0?new LibrarySearchMatch{Records=rows.Take(500).ToArray(),Total=catalog.Count}:catalog.Search(text,kind,token);var visible=matches.Records;
-    Post(delegate{if(version!=searchVersion||busy||nativeBusy)return;SetResults(visible);resultCount.Text=matches.Total>500?"前 500 / "+matches.Total:matches.Total+" 项";
-     if(visible.Length==0){empty.Text=selectedSource==0?OnlineSearchEmpty:selectedSource==1?(downloaded.Length==0?"还没有下载的元件\r\n在“在线库”中下载后，可在此离线查找":"没有匹配的元件\r\n请调整关键词或切换分类"):(local.Length==0?(LocalRoots.Length==0?"选择本地库文件夹\r\n自动扫描符号、封装和集成库，包含子目录":"未找到可用元件\r\n支持 SchLib、PcbLib、IntLib，可在“设置”重新选择目录"):"没有匹配结果，请调整关键词或分类");}
-     if(selectedSource==2&&localScanWarning)SetStatus("找到 "+matches.Total+" 个元件；部分库未读取，可从“设置”导出反馈查看详情。",true);else SetStatus(selectedSource==0?(online.Length==0?"就绪":"已保存符号和封装；放置前请核对外形与引脚。"):"找到 "+matches.Total+" 条记录；选择后可查看或放置。",false);
+    Post(delegate{if(version!=searchVersion||busy||nativeBusy)return;SetResults(visible);resultCount.Text=matches.Total>500?UiText.Pick("前 500 / "+matches.Total,"Top 500 / "+matches.Total):UiText.Pick(matches.Total+" 项",matches.Total+" items");
+     if(visible.Length==0){empty.Text=selectedSource==0?OnlineSearchEmpty:selectedSource==1?(downloaded.Length==0?UiText.Pick("还没有下载的元件\r\n在“在线库”中下载后，可在此离线查找","No saved parts yet\r\nDownload parts from Online to browse offline"):UiText.Pick("没有匹配的元件\r\n请调整关键词或切换分类","No matching parts\r\nAdjust your query or filter")):(local.Length==0?(LocalRoots.Length==0?UiText.Pick("选择本地库文件夹\r\n自动扫描符号、封装和集成库，包含子目录","Select a local library folder\r\nAutomatically scans SchLib, PcbLib, and IntLib"):UiText.Pick("未找到可用元件\r\n支持 SchLib、PcbLib、IntLib，可在“设置”重新选择目录","No parts found\r\nSupports SchLib, PcbLib, IntLib. Change folder in Settings")):UiText.Pick("没有匹配结果，请调整关键词或分类","No matching results. Adjust query or filter."));}
+     if(selectedSource==2&&localScanWarning)SetStatus(UiText.Pick("找到 "+matches.Total+" 个元件；部分库未读取，可从“设置”导出反馈查看详情。","Found "+matches.Total+" parts; some libraries had warnings."),true);else SetStatus(selectedSource==0?(online.Length==0?UiText.Pick("就绪","Ready"):UiText.Pick("已保存符号和封装；放置前请核对外形与引脚。","Saved. Verify pins and footprint before placing.")):UiText.Pick("找到 "+matches.Total+" 条记录；选择后可查看或放置。","Found "+matches.Total+" items; select to view or place."),false);
     });
     }catch(OperationCanceledException){}catch(Exception error){UserLog.Write("Filter library records",error);Post(delegate{if(version==searchVersion)SetStatus(error.Message,true);});}finally{Post(delegate{if(filterCancellation==operation)filterCancellation=null;operation.Dispose();UpdateActions();});}
    });
@@ -591,7 +627,7 @@ namespace LibrarySearch {
       bool saved=false;
       try{
        operation.Token.ThrowIfCancellationRequested();
-       var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=settings.LibraryRoot,LocalIndex=built.IndexPath,LocalLibraryRoots=selectedRoots,Appearance=settings.Appearance,Download3dByDefault=settings.Download3dByDefault};
+       var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=settings.LibraryRoot,LocalIndex=built.IndexPath,LocalLibraryRoots=selectedRoots,Appearance=settings.Appearance,Download3dByDefault=settings.Download3dByDefault,Language=settings.Language};
        replacement.Save();settings=replacement;local=built.Records;localCatalog=built.Catalog;lastLocalScan=DateTime.UtcNow;localScanWarning=(built.Data.Warnings??new string[0]).Length>0;saved=true;
        UserLog.Write("Local index published: files="+built.Data.ScannedFiles+" records="+(localCatalog==null?local.Length:localCatalog.Count)+" preview="+local.Length+" cache_hits="+built.Data.CacheHits+" elapsed_ms="+timer.ElapsedMilliseconds);
       }catch(OperationCanceledException){SetStatus("已取消扫描，原索引保留。",false);}
@@ -613,16 +649,17 @@ namespace LibrarySearch {
     {"notice",()=>ShowUsageNotice(false)},{"feedback",ExportFeedback},{"logs",()=>OpenFolder(UserLog.Folder)},
     {"feedbackPage",()=>OpenWebsite("about.html#feedback")},{"about",ShowAbout}
    };
-   var page=new SettingsPage(store.Root,string.Join("\r\n",LocalRoots),SymbolAppearance.Effective(settings.Appearance).Label,updateState.Automatic,updateState.IncludeBeta,commands,settings.Download3dByDefault);
+   var page=new SettingsPage(store.Root,string.Join("\r\n",LocalRoots),SymbolAppearance.Effective(settings.Appearance).Label,updateState.Automatic,updateState.IncludeBeta,commands,settings.Download3dByDefault,settings.Language);
    page.CloseRequested+=()=>Post(()=>pageHost.ClosePage());
    page.ActionRequested+=action=>Post(delegate{pageHost.ClosePage();QueueMenuAction(action);});
-   ShowPanelPage("设置",page,()=>SaveSettingsPreferences(page));
+   page.LanguageChanged+=lang=>Post(()=>ApplyLanguageChange(lang));
+   ShowPanelPage(UiText.Pick("设置","Settings"),page,()=>SaveSettingsPreferences(page));
   }
   void SaveSettingsPreferences(SettingsPage page){
-   if(settings.Download3dByDefault!=page.Download3dByDefault){
-    bool previous=settings.Download3dByDefault;settings.Download3dByDefault=page.Download3dByDefault;
+   if(settings.Download3dByDefault!=page.Download3dByDefault||!string.Equals(settings.Language,page.SelectedLanguage,StringComparison.OrdinalIgnoreCase)){
+    bool previous=settings.Download3dByDefault;string prevLang=settings.Language;settings.Download3dByDefault=page.Download3dByDefault;settings.Language=page.SelectedLanguage;
     try{if(SaveSettingsOverride!=null)SaveSettingsOverride(settings);else settings.Save();}
-    catch(Exception error){settings.Download3dByDefault=previous;UserLog.Write("Save default 3D preference",error);SetStatus("3D 获取设置未保存，请重试。",true);}
+    catch(Exception error){settings.Download3dByDefault=previous;settings.Language=prevLang;UserLog.Write("Save preferences",error);SetStatus(UiText.Pick("设置未保存，请重试。","Could not save settings."),true);}
    }
    bool changed=updateState.Automatic!=page.Automatic||updateState.IncludeBeta!=page.IncludeBeta;
    updateState.Automatic=page.Automatic;updateState.IncludeBeta=page.IncludeBeta;
@@ -633,12 +670,12 @@ namespace LibrarySearch {
    if(busy||nativeBusy||SelectedRecords.Length==0)return;
    if(moreMenu==null||moreMenu.IsDisposed){
     moreMenu=new ContextMenuStrip{Renderer=new ToolStripProfessionalRenderer(new PanelMenuColors()){RoundedEdges=false},BackColor=Surface,ForeColor=Ink,Font=Font,ShowImageMargin=false};
-    refreshCommand=AddMenuAction("重新获取当前元件",RefetchCurrentComponent);
-    modelCommand=AddMenuAction("获取 / 查看 3D",FetchModelForSelected);
-    locateCommand=AddMenuAction("定位库文件",()=>{var record=SelectedRecord;if(record!=null)OpenFolder(Path.GetDirectoryName(record.FilePath));});
+    refreshCommand=AddMenuAction(UiText.Pick("重新获取当前元件","Refetch Part"),RefetchCurrentComponent);
+    modelCommand=AddMenuAction(UiText.Pick("获取 / 查看 3D","Get / View 3D"),FetchModelForSelected);
+    locateCommand=AddMenuAction(UiText.Pick("定位库文件","Open Library Folder"),()=>{var record=SelectedRecord;if(record!=null)OpenFolder(Path.GetDirectoryName(record.FilePath));});
     moreMenu.Items.Add(new ToolStripSeparator());
-    selectAllCommand=AddMenuAction("全选当前结果（Ctrl+A）",SelectAllResults);
-    deleteCommand=AddMenuAction("删除所选下载缓存…",DeleteSelectedCache);
+    selectAllCommand=AddMenuAction(UiText.Pick("全选当前结果（Ctrl+A）","Select All (Ctrl+A)"),SelectAllResults);
+    deleteCommand=AddMenuAction(UiText.Pick("删除所选下载缓存…","Delete Selected Cache…"),DeleteSelectedCache);
    }
    var selected=SelectedRecord;
    refreshCommand.Enabled=selected!=null&&selected.Package!=null;modelCommand.Enabled=refreshCommand.Enabled;locateCommand.Enabled=selected!=null;
@@ -650,7 +687,7 @@ namespace LibrarySearch {
   }
   void SaveUpdateState(){try{updateState.Save();}catch(Exception error){UserLog.Write("Save update preferences",error);SetStatus("更新偏好保存失败："+error.Message,true);}}
   void OpenWebsite(string path){try{UpdateClient.OpenPage(path);}catch(Exception error){SetStatus("无法打开官网："+error.Message,true);}}
-  void ShowAvailableUpdate(){if(availableUpdate==null||busy||nativeBusy)return;var page=new UpdatePage(availableUpdate);page.CloseRequested+=()=>Post(()=>pageHost.ClosePage());ShowPanelPage("版本更新",page,ShowMore);}
+  void ShowAvailableUpdate(){if(availableUpdate==null||busy||nativeBusy)return;var page=new UpdatePage(availableUpdate,distribution);page.CloseRequested+=()=>Post(()=>pageHost.ClosePage());ShowPanelPage(UiText.Pick("版本更新","Updates"),page,ShowMore);}
   void CheckWebsiteUpdate(bool manual){
    if(ReleaseInfo.AdMajor<18){if(manual)ShowUserMessage("版本更新","请在 AD 中打开 LibrarySearch 后检查对应版本的更新。");return;}
    if(updateChecking){if(manual)SetStatus("正在检查更新…",false);return;}
@@ -736,7 +773,7 @@ namespace LibrarySearch {
   void ChangeRoot(){
    using(var dialog=new FolderBrowserDialog{Description="选择元件保存目录。已有下载不会自动搬移；原工程中的库文件不受影响。",SelectedPath=store.Root,ShowNewFolderButton=true}){
     if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-    try{string newRoot=Path.GetFullPath(dialog.SelectedPath);Directory.CreateDirectory(newRoot);string probe=Path.Combine(newRoot,".librarysearch-"+Guid.NewGuid().ToString("N"));using(File.Create(probe)){}File.Delete(probe);var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=newRoot,LocalIndex=settings.LocalIndex,LocalLibraryRoots=LocalRoots,Appearance=settings.Appearance,Download3dByDefault=settings.Download3dByDefault};replacement.Save();settings=replacement;store=new LibraryStore(newRoot);online=new LibraryRecord[0];UpdateStorageHint();ReloadLibraries();}
+    try{string newRoot=Path.GetFullPath(dialog.SelectedPath);Directory.CreateDirectory(newRoot);string probe=Path.Combine(newRoot,".librarysearch-"+Guid.NewGuid().ToString("N"));using(File.Create(probe)){}File.Delete(probe);var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=newRoot,LocalIndex=settings.LocalIndex,LocalLibraryRoots=LocalRoots,Appearance=settings.Appearance,Download3dByDefault=settings.Download3dByDefault,Language=settings.Language};replacement.Save();settings=replacement;store=new LibraryStore(newRoot);online=new LibraryRecord[0];UpdateStorageHint();ReloadLibraries();}
     catch(Exception error){UserLog.Write("Change library root",error);SetStatus("无法保存目录设置："+error.Message,true);}
    }
   }
@@ -744,7 +781,7 @@ namespace LibrarySearch {
    var page=new AppearancePage(settings.Appearance);
    page.Saved+=style=>Post(delegate{
     try{
-     var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=settings.LibraryRoot,LocalIndex=settings.LocalIndex,LocalLibraryRoots=LocalRoots,Appearance=style,Download3dByDefault=settings.Download3dByDefault};replacement.Save();settings=replacement;
+     var replacement=new UserSettings{UsageNoticeVersion=settings.UsageNoticeVersion,LibraryRoot=settings.LibraryRoot,LocalIndex=settings.LocalIndex,LocalLibraryRoots=LocalRoots,Appearance=style,Download3dByDefault=settings.Download3dByDefault,Language=settings.Language};replacement.Save();settings=replacement;
      online=new LibraryRecord[0];if(source.SelectedIndex==0&&!candidateMode)SetResults(online);
      pageHost.ClosePage();SetStatus("符号外观已保存。",false);
     }catch(Exception error){UserLog.Write("Save appearance",error);SetStatus("外观未能保存，请重试。",true);}
