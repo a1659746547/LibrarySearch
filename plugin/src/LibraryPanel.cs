@@ -293,7 +293,7 @@ namespace LibrarySearch {
      distributionRoot=current;
     }
    }
-   distribution=distributionRoot;UnifiedLibrary.Configure(Path.Combine(distribution,"online","bin","easyeda2altium.exe"));settings=initialSettings??UserSettings.Load();UiText.Language=settings.Language;store=new LibraryStore(settings.LibraryRoot);
+   distribution=distributionRoot;UnifiedLibrary.Configure(Path.Combine(distribution,"online","bin","easyeda2altium.exe"));settings=initialSettings??UserSettings.Load();UiText.Configure(settings.Language,distribution);store=new LibraryStore(settings.LibraryRoot);
    AutoScaleMode=AutoScaleMode.None;Font=PanelFont(9F,FontStyle.Regular);ForeColor=Ink;BackColor=Surface;Dock=DockStyle.Fill;MinimumSize=Size.Empty;
    rootHost.BackColor=Surface;Controls.Add(rootHost);Controls.Add(pageHost);
    source.RefreshLanguage();pageHost.RefreshLanguage();modelResults.RefreshLanguage();

@@ -53,4 +53,102 @@ namespace LibrarySearch {
   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){dragging=false;Invalidate();}}
   protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);int lines=SystemInformation.MouseWheelScrollLines;ScrollTo(position-(e.Delta/120)*(lines<0?page:lines));}
  }
+
+ // Dark-themed vertical scroll container that replaces WinForms AutoScroll
+ // panels so no bright-white native scrollbar ever appears on dark pages.
+ internal sealed class DarkScrollPanel : UserControl, IMessageFilter {
+  readonly Panel viewport=new Panel();
+  readonly ThumbBar bar;
+  Control content;
+  int scrollY;
+  bool filterInstalled;
+  public Control Content {get{return content;}}
+  public int ViewportWidth {get{return Math.Max(40,viewport.ClientSize.Width);}}
+  public DarkScrollPanel(){
+   AutoScaleMode=AutoScaleMode.None;BackColor=PanelTheme.Surface;ForeColor=PanelTheme.Ink;
+   viewport.Dock=DockStyle.Fill;viewport.BackColor=PanelTheme.Surface;viewport.AutoScroll=false;
+   bar=new ThumbBar(this){Dock=DockStyle.Right,Width=10,Visible=false};
+   Controls.Add(viewport);Controls.Add(bar);
+   viewport.SizeChanged+=(s,e)=>SyncLayout();
+   HandleCreated+=(s,e)=>{if(!filterInstalled){Application.AddMessageFilter(this);filterInstalled=true;}SyncLayout();};
+   HandleDestroyed+=(s,e)=>{if(filterInstalled){Application.RemoveMessageFilter(this);filterInstalled=false;}};
+  }
+  public void SetContent(Control child){
+   if(content!=null){
+    content.SizeChanged-=ContentSizeChanged;
+    viewport.Controls.Remove(content);
+    content.Dispose();
+    content=null;
+   }
+   scrollY=0;
+   content=child;
+   if(content!=null){
+    content.Dock=DockStyle.None;
+    content.Location=new Point(0,0);
+    content.SizeChanged+=ContentSizeChanged;
+    viewport.Controls.Add(content);
+   }
+   SyncLayout();
+  }
+  void ContentSizeChanged(object sender,EventArgs e){SyncLayout();}
+  public void SyncLayout(){
+   if(IsDisposed||Disposing||content==null||content.IsDisposed)return;
+   int vw=Math.Max(40,viewport.ClientSize.Width),vh=Math.Max(1,viewport.ClientSize.Height);
+   if(content.Width!=vw)content.Width=vw;
+   int ch=Math.Max(content.Height,content.PreferredSize.Height);
+   if(content.AutoSize&&content.Height!=ch)content.Height=ch;
+   bool needBar=ch>vh+1;
+   if(bar.Visible!=needBar){
+    bar.Visible=needBar;
+    vw=Math.Max(40,viewport.ClientSize.Width);
+    if(content.Width!=vw)content.Width=vw;
+    ch=Math.Max(content.Height,content.PreferredSize.Height);
+   }
+   int maxScroll=Math.Max(0,ch-vh);
+   if(scrollY>maxScroll)scrollY=maxScroll;
+   if(scrollY<0)scrollY=0;
+   if(content.Top!=-scrollY)content.Top=-scrollY;
+   if(needBar)bar.UpdateMetrics(ch,vh,scrollY);
+  }
+  public void ScrollBy(int deltaPixels){
+   if(content==null||content.IsDisposed)return;
+   int ch=Math.Max(content.Height,content.PreferredSize.Height),vh=Math.Max(1,viewport.ClientSize.Height);
+   int maxScroll=Math.Max(0,ch-vh);
+   int next=Math.Max(0,Math.Min(maxScroll,scrollY+deltaPixels));
+   if(next==scrollY)return;
+   scrollY=next;
+   content.Top=-scrollY;
+   if(bar.Visible)bar.UpdateMetrics(ch,vh,scrollY);
+  }
+  public void ScrollTo(int position){ScrollBy(position-scrollY);}
+  public bool PreFilterMessage(ref Message m){
+   if(m.Msg!=0x020A||IsDisposed||!Visible||!IsHandleCreated||!bar.Visible)return false;
+   var pt=Cursor.Position;
+   if(!RectangleToScreen(ClientRectangle).Contains(pt))return false;
+   // Do not hijack wheel scrolling if a dropped-down ComboBox owns the pointer.
+   var target=Control.FromHandle(m.HWnd);
+   if(target is ComboBox&&((ComboBox)target).DroppedDown)return false;
+   int delta=(short)((long)m.WParam>>16);
+   if(delta==0)return false;
+   ScrollBy(-(delta/120)*48);
+   return true;
+  }
+  protected override void Dispose(bool disposing){
+   if(filterInstalled){try{Application.RemoveMessageFilter(this);}catch{}filterInstalled=false;}
+   base.Dispose(disposing);
+  }
+  sealed class ThumbBar : Control {
+   readonly DarkScrollPanel owner;int total=1,visible=1,pos,grabOffset;bool dragging,hover;
+   public ThumbBar(DarkScrollPanel host){owner=host;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=PanelTheme.Surface;TabStop=false;}
+   public void UpdateMetrics(int t,int v,int p){total=Math.Max(1,t);visible=Math.Max(1,v);pos=Math.Max(0,p);Invalidate();}
+   Rectangle Thumb {get{int max=Math.Max(1,total-visible);int h=Math.Min(Height,Math.Max(28,(int)((long)Height*visible/total)));int top=(int)((long)Math.Max(0,Height-h)*Math.Min(max,pos)/max);return new Rectangle(2,top,Math.Max(4,Width-4),h);}}
+   protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(PanelTheme.Surface);using(var brush=new SolidBrush(dragging?PanelTheme.Focus:hover?Color.FromArgb(130,130,130):Color.FromArgb(101,101,101)))e.Graphics.FillRectangle(brush,Thumb);}
+   protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+   protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+   protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;var t=Thumb;if(t.Contains(e.Location)){dragging=true;grabOffset=e.Y-t.Top;Capture=true;Invalidate();}else owner.ScrollBy(e.Y<t.Top?-visible:visible);}
+   protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(!dragging)return;int max=Math.Max(1,total-visible);int span=Math.Max(1,Height-Thumb.Height);int target=(int)((long)Math.Max(0,Math.Min(span,e.Y-grabOffset))*max/span);owner.ScrollTo(target);}
+   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
+   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){dragging=false;Invalidate();}}
+  }
+ }
 }
