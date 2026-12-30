@@ -18,7 +18,7 @@ fn pair_named(root:&Path,code:&str,family:&str,step:&str,name:&str)->Input{
  footprint.component_bodies.push(pcb::primitives::ComponentBody{model_embed:true,model_id:Some("same-model-id".into()),model_2d_location:CoordPoint::mils(33.0,-38.0),model_3d_rot_z:90.0,..Default::default()});
  pcb.components.push(footprint);pcb.models.push(pcb::Model3d{id:"same-model-id".into(),is_embedded:true,step_data:format!("ISO-10303-21;HEADER;ENDSEC;DATA;/*{step}*/ENDSEC;END-ISO-10303-21;"),..Default::default()});
  let s=root.join(format!("{code}.SchLib"));let p=root.join(format!("{code}.PcbLib"));std::fs::write(&s,sch.to_bytes().unwrap()).unwrap();std::fs::write(&p,pcb.to_bytes().unwrap()).unwrap();
- Input{code:Some(code.into()),symbol_name:Some("SAME_MODEL".into()),symbol_alias:Some(format!("LS_{code}_pair")),footprint_name:Some(name.into()),footprint_alias:Some(format!("LS_{code}_footprint")),symbol_path:s.to_string_lossy().into(),footprint_path:p.to_string_lossy().into(),footprint_content_hash:None}
+ Input{code:Some(code.into()),symbol_name:Some("SAME_MODEL".into()),symbol_alias:Some(format!("LS_{code}_pair")),footprint_name:Some(name.into()),footprint_alias:Some(format!("LS_{code}_footprint")),symbol_path:s.to_string_lossy().into(),footprint_path:p.to_string_lossy().into(),footprint_content_hash:None,preserve_user_edits:false}
 }
 fn request(entries:Vec<Input>)->Request{Request{model_namespace:"aabbccddeeff00112233445566778899".into(),entries}}
 
@@ -135,7 +135,7 @@ fn upgrading_generated_libraries_reserves_mechanical_one_in_downloads_and_projec
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
-fn plain(path:&Path)->Input{Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into(),footprint_content_hash:None}}
+fn plain(path:&Path)->Input{Input{code:None,symbol_name:None,symbol_alias:None,footprint_name:None,footprint_alias:None,symbol_path:path.with_extension("SchLib").to_string_lossy().into(),footprint_path:path.with_extension("PcbLib").to_string_lossy().into(),footprint_content_hash:None,preserve_user_edits:false}}
 #[test]fn duplicate_human_names_keep_distinct_pairs_fonts_pins_and_step_resources(){
  let f=folder();let a=pair(&f,"C1","Arial","FIRST");let b=pair(&f,"C2","Courier New","SECOND");let before=std::fs::read(&a.symbol_path).unwrap();let out=f.join("LibrarySearch");
  let summary=merge(&request(vec![a,b]),&out).unwrap();assert_eq!((summary.symbols,summary.footprints,summary.models),(2,2,2));
@@ -163,4 +163,86 @@ fn plain(path:&Path)->Input{Input{code:None,symbol_name:None,symbol_alias:None,f
 }
 #[test]fn deleting_last_cache_entry_can_publish_valid_empty_libraries(){
  let f=folder();let out=f.join("empty");let result=merge(&request(vec![]),&out).unwrap();assert_eq!((result.symbols,result.footprints,result.models),(0,0,0));assert!(sch::Library::from_bytes(std::fs::read(out.with_extension("SchLib")).unwrap()).unwrap().components.is_empty());std::fs::remove_dir_all(f).unwrap();
+}
+#[test]fn preserve_user_edits_keeps_manual_changes_and_appends_new_parts(){
+ let f=folder();
+ let c1=pair(&f,"C1","Arial","FIRST");
+ let c2=pair(&f,"C2","Arial","SECOND");
+ let proj=f.join("project");
+ merge(&request(vec![c1]),&proj).unwrap();
+
+ // Simulate user manually editing C1's pin designator in SchLib and adding a Mechanical 1 track in PcbLib
+ let mut edited_sch=sch::Library::from_bytes(std::fs::read(proj.with_extension("SchLib")).unwrap()).unwrap();
+ edited_sch.components[0].pins[0].designator=Some("USER_PIN_99".into());
+ std::fs::write(proj.with_extension("SchLib"),edited_sch.to_bytes().unwrap()).unwrap();
+
+ let mut edited_pcb=pcb::Library::from_bytes(std::fs::read(proj.with_extension("PcbLib")).unwrap()).unwrap();
+ let mut mech1=pcb::primitives::Track::default();mech1.layer=57;
+ edited_pcb.components[0].tracks.push(mech1);
+ std::fs::write(proj.with_extension("PcbLib"),edited_pcb.to_bytes().unwrap()).unwrap();
+
+ // Now append C2 into the user-edited project library with user library FIRST & preserve_user_edits=true
+ let mut user_in=plain(&proj);user_in.preserve_user_edits=true;
+ let c1_cloud=pair(&f,"C1","Arial","FIRST");
+ let out=f.join("merged");
+ let summary=merge(&request(vec![user_in,c2,c1_cloud]),&out).unwrap();
+ assert_eq!((summary.symbols,summary.footprints,summary.models),(2,2,2));
+
+ let final_sch=sch::Library::from_bytes(std::fs::read(out.with_extension("SchLib")).unwrap()).unwrap();
+ assert_eq!(final_sch.components[0].pins[0].designator.as_deref(),Some("USER_PIN_99"));
+ let final_pcb=pcb::Library::from_bytes(std::fs::read(out.with_extension("PcbLib")).unwrap()).unwrap();
+ assert!(final_pcb.components[0].tracks.iter().any(|t|t.layer==57));
+ std::fs::remove_dir_all(f).unwrap();
+}
+#[test]fn preserve_user_edits_survives_external_footprints_and_second_merge(){
+ let f=folder();
+ let c1=pair(&f,"C1","Arial","FIRST");
+ let c2=pair(&f,"C2","Arial","SECOND");
+ let c3=pair(&f,"C3","Courier New","THIRD");
+ let proj=f.join("project");
+ merge(&request(vec![c1]),&proj).unwrap();
+
+ // User edits C1's pin, adds a custom symbol referencing an EXTERNAL footprint
+ // not present in LibrarySearch.PcbLib, and moves C1's 3D body to Mechanical 13 (layer 69).
+ let mut edited_sch=sch::Library::from_bytes(std::fs::read(proj.with_extension("SchLib")).unwrap()).unwrap();
+ edited_sch.components[0].pins[0].designator=Some("CUSTOM_P1".into());
+ let mut custom_sym=edited_sch.components[0].clone();
+ custom_sym.name="MY_COMPANY_PART".into();
+ custom_sym.lib_reference=Some("MY_COMPANY_PART".into());
+ custom_sym.implementations[0].model_name=Some("EXT_COMPANY_FP_0603".into());
+ custom_sym.implementations[0].data_file_entities=vec!["Company.PcbLib".into()];
+ edited_sch.section_keys.insert("MY_COMPANY_PART".into(),"S00000001".into());
+ edited_sch.components.push(custom_sym);
+ edited_sch.file_header_parameters.retain(|k,_| !k.eq_ignore_ascii_case("CompCount") && !k.to_ascii_lowercase().starts_with("libref") && !k.to_ascii_lowercase().starts_with("compdescr"));
+ std::fs::write(proj.with_extension("SchLib"),edited_sch.to_bytes().unwrap()).unwrap();
+
+ let mut edited_pcb=pcb::Library::from_bytes(std::fs::read(proj.with_extension("PcbLib")).unwrap()).unwrap();
+ edited_pcb.components[0].component_bodies[0].layer=69;
+ edited_pcb.components[0].component_bodies[0].layer_name="MECHANICAL13".into();
+ if let Some(extra)=&mut edited_pcb.components[0].component_bodies[0].additional_parameters {extra.retain(|k,_| !k.eq_ignore_ascii_case("V7_LAYER"));}
+ std::fs::write(proj.with_extension("PcbLib"),edited_pcb.to_bytes().unwrap()).unwrap();
+
+ // Round 1: append C2 + global (containing original unedited C1)
+ let global=f.join("global");
+ merge(&request(vec![pair(&f,"C1","Arial","FIRST"),pair(&f,"C2","Arial","SECOND")]),&global).unwrap();
+ let mut user_in1=plain(&proj);user_in1.preserve_user_edits=true;
+ let round1=f.join("round1");
+ let s1=merge(&request(vec![user_in1,c2,plain(&global)]),&round1).unwrap();
+ assert_eq!((s1.symbols,s1.footprints,s1.models),(3,2,2));
+
+ // Round 2: subsequent placement of C3 with round1 FIRST & preserve_user_edits=true
+ let mut user_in2=plain(&round1);user_in2.preserve_user_edits=true;
+ let round2=f.join("round2");
+ let s2=merge(&request(vec![user_in2,c3,plain(&global)]),&round2).unwrap();
+ assert_eq!((s2.symbols,s2.footprints,s2.models),(4,3,3));
+
+ let final_sch=sch::Library::from_bytes(std::fs::read(round2.with_extension("SchLib")).unwrap()).unwrap();
+ assert_eq!(final_sch.components[0].pins[0].designator.as_deref(),Some("CUSTOM_P1"));
+ let custom=final_sch.components.iter().find(|c|c.name=="MY_COMPANY_PART").unwrap();
+ assert_eq!(custom.implementations[0].model_name.as_deref(),Some("EXT_COMPANY_FP_0603"));
+ assert_eq!(custom.implementations[0].data_file_entities,vec!["Company.PcbLib"]);
+
+ let final_pcb=pcb::Library::from_bytes(std::fs::read(round2.with_extension("PcbLib")).unwrap()).unwrap();
+ assert_eq!(final_pcb.components[0].component_bodies[0].layer,69);
+ std::fs::remove_dir_all(f).unwrap();
 }

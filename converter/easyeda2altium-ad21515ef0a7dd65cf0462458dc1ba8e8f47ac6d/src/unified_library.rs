@@ -6,7 +6,7 @@ use crate::{Error,Result};
 
 #[derive(Deserialize)]
 #[serde(rename_all="PascalCase")]
-pub struct Input {pub code:Option<String>,pub symbol_name:Option<String>,pub symbol_alias:Option<String>,pub footprint_name:Option<String>,pub footprint_alias:Option<String>,pub symbol_path:String,pub footprint_path:String,pub footprint_content_hash:Option<String>}
+pub struct Input {pub code:Option<String>,pub symbol_name:Option<String>,pub symbol_alias:Option<String>,pub footprint_name:Option<String>,pub footprint_alias:Option<String>,pub symbol_path:String,pub footprint_path:String,pub footprint_content_hash:Option<String>,#[serde(default)] pub preserve_user_edits:bool}
 #[derive(Deserialize)]
 #[serde(rename_all="PascalCase")]
 pub struct Request {pub model_namespace:String,pub entries:Vec<Input>}
@@ -126,7 +126,7 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
  let namespace=u128::from_str_radix(&request.model_namespace,16).map_err(|_|invalid("invalid model namespace"))?;
  if request.model_namespace.len()!=32{return Err(invalid("invalid model namespace length"));}
  let mut sch=sch::Library::default();let mut pcb=pcb::Library::default();crate::cli::populate_pcb_library_defaults(&mut pcb);
- let mut font_table=Vec::new();let mut symbols=BTreeSet::new();let mut footprints=BTreeMap::new();let mut model_sequence=0u128;
+ let mut font_table=Vec::new();let mut symbols=BTreeSet::new();let mut preserved_symbols=BTreeSet::new();let mut footprints=BTreeMap::new();let mut model_sequence=0u128;
  for input in &request.entries {
   let source_sch=sch::Library::from_bytes(bytes(&input.symbol_path)?)?;
   let source_pcb=pcb::Library::from_bytes_keep_compressed(bytes(&input.footprint_path)?)?;
@@ -140,9 +140,11 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
   let font_map=fonts(&source_sch,&mut sch,&mut font_table)?;
   let mut used_models=BTreeSet::new();let mut selected=Vec::new();
   for mut component in source_pcb.components {
-   for body in &mut component.component_bodies {
-    let bottom=crate::body_layers::is_bottom(body,source_pcb.library_parameters.as_ref());
-    crate::body_layers::set_body_layer(body,bottom);
+   if !input.preserve_user_edits {
+    for body in &mut component.component_bodies {
+     let bottom=crate::body_layers::is_bottom(body,source_pcb.library_parameters.as_ref());
+     crate::body_layers::set_body_layer(body,bottom);
+    }
    }
    if input.code.is_some(){component.name=input.footprint_alias.clone().filter(|s|!s.is_empty()&&s.is_ascii()&&!s.contains(['|','/','\\'])).ok_or_else(||invalid("missing footprint alias"))?;}
    match footprints.entry(component.name.to_lowercase()) {
@@ -159,8 +161,9 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
     component.additional_parameters.retain(|key,_| !["LCSC Part","MPN","Manufacturer"].iter().any(|field|key.eq_ignore_ascii_case(field)));
    }
    // A project aggregate can also contain names not issued by this plugin.
-   // Only migrate drawings for an identified download or its versioned alias.
-   if input.code.is_some() || is_downloaded_alias(&component.name) {
+   // Only migrate drawings for an identified download or its versioned alias,
+   // and never alter drawings inside a user-edited project library.
+   if !input.preserve_user_edits && (input.code.is_some() || is_downloaded_alias(&component.name)) {
     reserve_board_outline_layer(&mut component)?;
    }
    for body in &component.component_bodies{if body.model_embed{if let Some(id)=&body.model_id{used_models.insert(id.clone());}}}
@@ -185,22 +188,29 @@ pub fn merge(request:&Request,output:&Path)->Result<Summary>{
     component.name=input.symbol_alias.clone().filter(|s|!s.is_empty()&&s.is_ascii()&&!s.contains(['|','/','\\'])).ok_or_else(||invalid("missing symbol alias"))?;component.lib_reference=Some(component.name.clone());
     for model in &mut component.implementations {if model.model_type.as_deref()==Some("PCBLIB"){model.model_name=input.footprint_alias.clone();}}
    }
-   for model in &mut component.implementations {
-    if model.model_type.as_deref()==Some("PCBLIB") {
-     if let Some(name)=&model.model_name {
-      model.data_file_kinds=vec!["PCBLib".into()];
-      model.data_file_entities=vec![name.clone()];
+   if !input.preserve_user_edits {
+    for model in &mut component.implementations {
+     if model.model_type.as_deref()==Some("PCBLIB") {
+      if let Some(name)=&model.model_name {
+       model.data_file_kinds=vec!["PCBLib".into()];
+       model.data_file_entities=vec![name.clone()];
+      }
      }
     }
    }
-   if !symbols.insert(component.name.to_lowercase()){continue;}
+   let key=component.name.to_lowercase();
+   if !symbols.insert(key.clone()){continue;}
+   if input.preserve_user_edits {preserved_symbols.insert(key);}
    remap_fonts(&mut component,&font_map)?;
    sch.section_keys.insert(component.name.clone(),format!("S{:08}",sch.components.len()));sch.components.push(component);
   }
  }
- for component in &sch.components {for model in &component.implementations{
-  if model.model_type.as_deref()==Some("PCBLIB")&&model.model_name.as_ref().is_some_and(|name|!footprints.contains_key(&name.to_lowercase())){return Err(invalid("symbol references a missing footprint"));}
- }}
+ for component in &sch.components {
+  if preserved_symbols.contains(&component.name.to_lowercase()) {continue;}
+  for model in &component.implementations{
+   if model.model_type.as_deref()==Some("PCBLIB")&&model.model_name.as_ref().is_some_and(|name|!footprints.contains_key(&name.to_lowercase())){return Err(invalid("symbol references a missing footprint"));}
+  }
+ }
  let result=Summary{schema_version:1,symbols:sch.components.len(),footprints:pcb.components.len(),models:pcb.models.len()};
  let sch_bytes=sch.to_bytes()?;let pcb_bytes=pcb.to_bytes()?;
  let reread_sch=sch::Library::from_bytes(sch_bytes.clone())?;let reread_pcb=pcb::Library::from_bytes_keep_compressed(pcb_bytes.clone())?;

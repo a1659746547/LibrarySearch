@@ -445,11 +445,11 @@
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/src/unified_library.rs",
-                        "SHA256":  "782ADA0315031A537CF15E46C15731DFD3B7A9BF3EA08855487252129712F0FF"
+                        "SHA256":  "A632BA44A101CA3C1BF2EDBBDE8842E971F56CE56DCA41DE88A94D3F560A5B3A"
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/tests/body_layers.rs",
-                        "SHA256":  "8B36DB8B312D46CEF365882C7F791409D7065286664A21E006961711BCEB72D4"
+                        "SHA256":  "F1ADABA694426355066B030F00FFBBEA41741C3DCCB0BF7C306C4E0453E8B787"
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/tests/converter_regression.rs",
@@ -501,17 +501,17 @@
                     },
                     {
                         "Path":  "converter/easyeda2altium-ad21515ef0a7dd65cf0462458dc1ba8e8f47ac6d/tests/unified_library.rs",
-                        "SHA256":  "2EDBF7AA08FC9451A939E9B9D5F697EB520E950F57ADE86A0E855A585A7A9D8C"
+                        "SHA256":  "5744B9C10BE9A6C8AFE2651474C5964507514911F3BA74B6BB99A13B46C98DA5"
                     }
                 ],
     "Binaries":  [
                      {
                          "Path":  "easyeda2altium.exe",
-                         "SHA256":  "0C38A4F6C74DCE873530718182387E68412BD1B52173CBF30D2D2BDCB1E23644"
+                         "SHA256":  "9F7AC8A01C38AA91611DFE7D2636755BE9530B4FE816D45592222E231E6F6150"
                      },
                      {
                          "Path":  "footprint-repair.exe",
-                         "SHA256":  "E9190BCC0F0813B2DD6B93EC7F646B82F35233D65F43719621A1897DF44FE9EA"
+                         "SHA256":  "7EEACE4CF2013A992D3EF5FC8A7B045413F3A90E43843DB76D6622525D5B842F"
                      }
                  ]
 }

@@ -37,13 +37,13 @@ namespace LibrarySearch {
    return StandardFootprintName(p)??LegacyFootprintName(p);
   }
   static string LegacyFootprintName(LibraryPackage package){return "LS_"+LibraryStore.Normalize(package.Code)+"_"+package.FootprintHash.Substring(0,20);}
-  public sealed class MergeInput {public string Code,SymbolName,SymbolAlias,FootprintName,FootprintAlias,SymbolPath,FootprintPath,FootprintContentHash;}
+  public sealed class MergeInput {public string Code,SymbolName,SymbolAlias,FootprintName,FootprintAlias,SymbolPath,FootprintPath,FootprintContentHash;public bool PreserveUserEdits;}
   static MergeInput DownloadedPair(LibraryPackage package,LibraryRecord[] records,string symbol,string footprint,string contentHash){
    return new MergeInput{Code=package.Code,SymbolName=package.SymbolName,SymbolAlias=symbol,FootprintName=package.FootprintName,
     FootprintAlias=footprint,SymbolPath=records[0].FilePath,FootprintPath=records[1].FilePath,FootprintContentHash=contentHash};
   }
   public sealed class MergeSummary {public int SchemaVersion,Symbols,Footprints,Models;}
-  public sealed class State {public int SchemaVersion;public string Signature,SymbolHash,FootprintHash;public int Symbols,Footprints,Models;public string[] SkippedCodes;}
+  public sealed class State {public int SchemaVersion;public string Signature,SymbolHash,FootprintHash;public int Symbols,Footprints,Models;public string[] SkippedCodes;public bool UserEdited;}
   public sealed class Journal {public State Previous,Next;}
   sealed class ChangedLibraryException:IOException {
    internal ChangedLibraryException(string path):base("库文件与生成记录不一致，已保留原文件："+path){}
@@ -128,7 +128,7 @@ namespace LibrarySearch {
    }catch{Recover(folder,stem);throw;}
    foreach(bool symbol in new[]{false,true})if(File.Exists(Backup(folder,symbol)))File.Delete(Backup(folder,symbol));
   }
-  static State Build(string folder,string signature,MergeInput[] entries,State previous,CancellationToken token,Action<string> progress,string[] skippedCodes=null,string stem="LibrarySearch"){
+  static State Build(string folder,string signature,MergeInput[] entries,State previous,CancellationToken token,Action<string> progress,string[] skippedCodes=null,string stem="LibrarySearch",bool userEdited=false){
    Directory.CreateDirectory(folder);string run=Path.Combine(folder,".m-"+Guid.NewGuid().ToString("N").Substring(0,16));Directory.CreateDirectory(run);
    try{
     string request=Path.Combine(run,"request.json"),output=Path.Combine(run,"LibrarySearch");
@@ -148,7 +148,7 @@ namespace LibrarySearch {
     }
     var summary=Json.Read<MergeSummary>(output+".merged.json");if(summary==null||summary.SchemaVersion!=1||summary.Symbols<0||summary.Footprints<0||summary.Models<0)throw new IOException("总库转换结果不完整。");
     LibraryStore.CheckLibrary(output+".SchLib");LibraryStore.CheckLibrary(output+".PcbLib");
-    var next=new State{SchemaVersion=1,Signature=signature,SymbolHash=LibraryStore.Hash(output+".SchLib"),FootprintHash=LibraryStore.Hash(output+".PcbLib"),Symbols=summary.Symbols,Footprints=summary.Footprints,Models=summary.Models,SkippedCodes=skippedCodes??new string[0]};
+    var next=new State{SchemaVersion=1,Signature=signature,SymbolHash=LibraryStore.Hash(output+".SchLib"),FootprintHash=LibraryStore.Hash(output+".PcbLib"),Symbols=summary.Symbols,Footprints=summary.Footprints,Models=summary.Models,SkippedCodes=skippedCodes??new string[0],UserEdited=userEdited};
     token.ThrowIfCancellationRequested();Commit(folder,output,previous,next,stem);return next;
    }finally{try{if(Directory.Exists(run))Directory.Delete(run,true);}catch(Exception error){UserLog.Write("Unified library staging cleanup",error);}}
   }
@@ -254,6 +254,53 @@ namespace LibrarySearch {
    return new ProjectFiles{SymbolPath=sch,FootprintPath=pcb,Revision=state.SymbolHash+state.FootprintHash,
     PlacementName=record.Kind=="Symbol"?symbol:footprint};
   }
+  static void PruneUserEditBackups(string backupRoot,int keep=5){
+   try{
+    if(!Directory.Exists(backupRoot))return;
+    var old=Directory.GetDirectories(backupRoot,"user-edit-*").OrderByDescending(d=>Path.GetFileName(d),StringComparer.Ordinal).Skip(keep);
+    foreach(string dir in old){try{Directory.Delete(dir,true);}catch{}}
+   }catch{}
+  }
+  static State TryMergeEditedProject(string folder,string global,State current,LibraryRecord record,LibraryRecord[] selected){
+   CheckManagedPaths(folder);
+   if(File.Exists(Path.Combine(folder,"pending.json")))return null;
+   string sch=Library(folder,true),pcb=Library(folder,false);
+   if(!File.Exists(sch)||!File.Exists(pcb)||IsRedirected(sch)||IsRedirected(pcb))return null;
+   var actual=new State{SchemaVersion=1,Signature="user-edit-merge",SymbolHash=LibraryStore.Hash(sch),FootprintHash=LibraryStore.Hash(pcb),UserEdited=true};
+   string backupRoot=Path.Combine(folder,"Backups");CheckManagedPaths(backupRoot);Directory.CreateDirectory(backupRoot);
+   string backup=Path.Combine(backupRoot,"user-edit-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8));Directory.CreateDirectory(backup);
+   foreach(string name in new[]{"LibrarySearch.SchLib","LibrarySearch.PcbLib","state.json"}){
+    string source=Path.Combine(folder,name);if(File.Exists(source))File.Copy(source,Path.Combine(backup,name));
+   }
+   if(!Matches(Path.Combine(backup,"LibrarySearch.SchLib"),actual.SymbolHash)||!Matches(Path.Combine(backup,"LibrarySearch.PcbLib"),actual.FootprintHash)||!Matches(sch,actual.SymbolHash)||!Matches(pcb,actual.FootprintHash))return null;
+   var package=record.Package;
+   string standardName=StandardFootprintName(package);
+   string signature="project-6-pcb-storage-"+current.SymbolHash+current.FootprintHash+package.SymbolHash+package.FootprintHash;
+   // Put the user's edited project library FIRST so every manually edited symbol
+   // and footprint is preserved verbatim while newly placed parts are appended.
+   var inputs=new List<MergeInput>{
+    new MergeInput{SymbolPath=sch,FootprintPath=pcb,PreserveUserEdits=true},
+    DownloadedPair(package,selected,SymbolName(package),standardName??LegacyFootprintName(package),standardName==null?null:package.FootprintContentHash),
+    new MergeInput{SymbolPath=Library(global,true),FootprintPath=Library(global,false)}
+   };
+   State merged;
+   try{merged=Build(folder,signature,inputs.ToArray(),actual,CancellationToken.None,null,userEdited:true);}
+   catch{
+    if(Matches(sch,actual.SymbolHash)&&Matches(pcb,actual.FootprintHash)){
+     string stateBackup=Path.Combine(backup,"state.json");
+     if(File.Exists(stateBackup))File.Copy(stateBackup,StatePath(folder),true);
+     else if(File.Exists(StatePath(folder)))File.Delete(StatePath(folder));
+    }
+    throw;
+   }
+   PruneUserEditBackups(backupRoot);
+   UserLog.Write("Merged new part "+record.Code+" into user-edited project library; backup="+backup);
+   return merged;
+  }
+  static bool IsSharingViolation(IOException error){
+   int hr=System.Runtime.InteropServices.Marshal.GetHRForException(error);
+   return hr==unchecked((int)0x80070020)||hr==unchecked((int)0x80070021);
+  }
   internal static ProjectFiles CopyToProject(LibraryRecord record,string projectPath){
    var store=new LibraryStore(record.LibraryRoot);string global=Folder(store);
    UserLog.Write("Prepare project total: "+projectPath);
@@ -266,18 +313,38 @@ namespace LibrarySearch {
      State previous;
      try{previous=VerifyState(folder);}
      catch(ChangedLibraryException error){
-      UserLog.Write("Preserving edited project library; using a separate pair for "+record.Code+": "+error.Message);
+      UserLog.Write("Detected user-edited project library; attempting safe append merge for "+record.Code+": "+error.Message);
+      try{
+       var merged=TryMergeEditedProject(folder,global,current,record,selected);
+       if(merged!=null)return new ProjectFiles{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false),Revision=merged.SymbolHash+merged.FootprintHash};
+      }catch(Exception mergeError){
+       UserLog.Write("Safe merge into edited project library failed; falling back to separate pair for "+record.Code+": "+mergeError.Message);
+      }
+      return PreparePart(folder,record,selected);
+     }
+     catch(IOException error){
+      if(!IsSharingViolation(error))throw;
+      UserLog.Write("Project library is locked by another process; falling back to separate pair for "+record.Code+": "+error.Message);
       return PreparePart(folder,record,selected);
      }
      var ready=previous;string signature="project-6-pcb-storage-"+current.SymbolHash+current.FootprintHash+record.Package.SymbolHash+record.Package.FootprintHash;
      if(previous==null||previous.Signature!=signature){
       var package=record.Package;
       string standardName=StandardFootprintName(package);
-      var inputs=new List<MergeInput>{DownloadedPair(package,selected,SymbolName(package),standardName??LegacyFootprintName(package),standardName==null?null:package.FootprintContentHash),new MergeInput{SymbolPath=Library(global,true),FootprintPath=Library(global,false)}};
+      bool keepUserEdits=previous!=null&&previous.UserEdited;
+      var inputs=new List<MergeInput>();
+      if(keepUserEdits)inputs.Add(new MergeInput{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false),PreserveUserEdits=true});
+      inputs.Add(DownloadedPair(package,selected,SymbolName(package),standardName??LegacyFootprintName(package),standardName==null?null:package.FootprintContentHash));
+      inputs.Add(new MergeInput{SymbolPath=Library(global,true),FootprintPath=Library(global,false)});
       // Keep parts and old 3D revisions already used by this project, even if
       // their source cache was deleted or upgraded in the global download store.
-      if(previous!=null)inputs.Add(new MergeInput{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false)});
-      ready=Build(folder,signature,inputs.ToArray(),previous,CancellationToken.None,null);
+      if(previous!=null&&!keepUserEdits)inputs.Add(new MergeInput{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false)});
+      try{ready=Build(folder,signature,inputs.ToArray(),previous,CancellationToken.None,null,userEdited:keepUserEdits);}
+      catch(IOException error){
+       if(!IsSharingViolation(error))throw;
+       UserLog.Write("Project library became locked during update; falling back to separate pair for "+record.Code+": "+error.Message);
+       return PreparePart(folder,record,selected);
+      }
      }
      return new ProjectFiles{SymbolPath=Library(folder,true),FootprintPath=Library(folder,false),Revision=ready.SymbolHash+ready.FootprintHash};
     }
